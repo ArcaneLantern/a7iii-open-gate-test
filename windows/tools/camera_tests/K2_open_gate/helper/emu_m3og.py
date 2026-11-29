@@ -28,7 +28,7 @@ ROOT = HERE.parents[2]
 AVCAM = ROOT / 'work' / 'extracted' / 'a7m3_404' / '0700_part_image' / 'dev' / 'nflasha3' / 'av-cam.bin'
 KEMCO = ROOT / 'work' / 'extracted' / 'a7m3_404' / 'update' / '0800_appli' / 'setting' / 'kemco.txt'
 DESIGN = ROOT / 'modding' / 'designs' / 'og_m3_v2.json'
-LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'putback', 'norestart', 'nocheck', 'dfelog')}
+LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'putback', 'norestart', 'nocheck', 'dfelog')}
 
 BASE, STACK, STACK_SZ, RET = 0x10000000, 0x7E000000, 0x100000, 0x7F000000
 AV_PHYS, AV_END, KLOG_PHYS, KLOG_LEN = 0x035C6000, 0x048C6000, 0x035A5000, 0x20000
@@ -347,7 +347,7 @@ def main():
     check(not r.bad, 'dump: runs to the end (%s)' % (r.bad or 'ok'))
     check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 and t.count('  matches 4.04') == 16,
           'dump: LIRO header + 2 code ranges SAME, 16 image pages reported, verdict READY (stock)')
-    check(N_BLK == 23 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK, 'dump: TV system 59.94 found, %d blocks STOCK' % N_BLK)
+    check(N_BLK == 27 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK, 'dump: TV system 59.94 found, %d blocks STOCK' % N_BLK)
     check(not cam.writes and diff(cam.mem) == [], 'dump: memory untouched, no pwrite')
     check('0123456789abcdef' not in t and 'not copied by m3og' in t, 'dump: the cpuinfo Serial line is not copied')
     check('12:34:56:ab:cd:ef' not in t and 'xx:xx:xx:xx:xx:xx' in t and 'liro: resume (WBI)' in t, 'dump: kernel log copied as text, MAC address blanked')
@@ -416,7 +416,7 @@ def main():
     # 3. test 2 on top of test 1; then tests 2, 3, 4 on stock
     r, t = run('test2', cam_from(mem['test1']))
     check(not r.bad and 'DONE: ' in t and 'READY (test 2 applied)' in t, 'test2 after test1: DONE, READY (test 2 applied)')
-    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17')):
+    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19')):
         cam = Camera()
         r, t = run(name, cam)
         dn = diff(cam.mem)
@@ -508,6 +508,20 @@ def main():
         cam = cam_from(pal_tn, system='50')
         r, t = run('putback', cam)
         check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after %s on the 50-system camera: memory as before' % name)
+    syn_blk = [b for b in fe['blocks'] if b['name'].startswith('dfe_lnkw')]
+    in_syn = lambda o: any(P(b['va']) <= o < P(b['va']) + b['len'] for b in syn_blk)   # noqa: E731
+    in_drv = lambda o: P(drv_pal['va']) <= o < P(drv_pal['va']) + drv_pal['len']   # noqa: E731
+    for n, name, nbytes in ((18, 'test18', 8), (19, 'test19', 20)):
+        cam = cam_from(pal_stock, system='50')
+        r, t = run(name, cam)
+        dpal = diff(cam.mem, pal_t12)
+        check(not r.bad and ('READY (test %d applied)' % n) in t.split('after:')[-1] and len(dpal) == nbytes and len([o for o in dpal if in_syn(o)]) == 8
+              and all(in_syn(o) or (n == 19 and in_drv(o)) for o in dpal) and front_end_ok(cam.mem, name, '50'),
+              '%s on a 50-system camera: test12 there plus %d bytes (8 in the link window lists%s)' % (name, len(dpal), ', 12 in the drive table' if n == 19 else ''))
+        pal_tn = bytes(cam.mem)
+        cam = cam_from(pal_tn, system='50')
+        r, t = run('putback', cam)
+        check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after %s on the 50-system camera: memory as before' % name)
     cam = cam_from(pal_t12, system='50')
     r, t = run('putback', cam)
     check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after test12 on the 50-system camera: memory as before')
@@ -519,13 +533,16 @@ def main():
                         ('test15', 'test14'), ('test15', 'test10'), ('test12', 'test14'), ('test12', 'test15'), ('test13', 'test14'), ('test10', 'test14'),
                         ('test11', 'test15'), ('test14', 'test4'),
                         ('test16', 'test12'), ('test17', 'test16'), ('test16', 'test17'), ('test12', 'test16'), ('test14', 'test16'), ('test16', 'test3'),
-                        ('test17', 'test6'), ('test9', 'test17')):
+                        ('test17', 'test6'), ('test9', 'test17'),
+                        ('test18', 'test14'), ('test18', 'test15'), ('test18', 'test10'), ('test18', 'test16'), ('test18', 'test17'), ('test18', 'test19'),
+                        ('test19', 'test16'), ('test19', 'test17'), ('test12', 'test18'), ('test14', 'test18'), ('test16', 'test18'), ('test12', 'test19'),
+                        ('test14', 'test19'), ('test17', 'test19'), ('test18', 'test4'), ('test19', 'test2')):
         cam = cam_from(mem[under])
         r, t = run(over, cam)
         check(not r.bad and 'run the put-back first' in t and not cam.writes and bytes(cam.mem) == mem[under],
               '%s over %s: NOT DONE, nothing written' % (over, under))
     # 5. put back
-    for name in ('test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17'):
+    for name in ('test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19'):
         cam = cam_from(mem[name])
         r, t = run('putback', cam)
         check(not r.bad and 'DONE: ' in t and 'READY (stock)' in t and bytes(cam.mem) == bytes(stock), 'putback after %s: memory equals 4.04 again' % name)
@@ -631,6 +648,47 @@ def main():
         cam = cam_from(mem[name])
         r, t = run(name, cam)
         check(not r.bad and 'NOTHING TO DO' in t and not cam.writes, '%s again: NOTHING TO DO, no write' % name)
+    # v15: tests 18 and 19 = tests 12 and 14 plus the link generator's window for the image generator (M3-F067)
+    for over, under in (('test18', 'test12'), ('test18', 'test11'), ('test18', 'test9'), ('test18', 'test3'), ('test18', 'test13'),
+                        ('test19', 'test14'), ('test19', 'test18'), ('test19', 'test12'), ('test19', 'test15'), ('test19', 'test10'), ('test19', 'test3')):
+        cam = cam_from(mem[under])
+        r, t = run(over, cam)
+        n_over = int(over[4:])
+        check(not r.bad and 'DONE: ' in t and ('READY (test %d applied)' % n_over) in t and bytes(cam.mem) == mem[over],
+              '%s after %s: DONE, READY (test %d applied)' % (over, under, n_over))
+    syn_ch = lambda name: [c for c in steps[name]['front_end'] if c['block'].startswith('dfe_lnkw')]   # noqa: E731
+    nosyn = lambda name: [c for c in steps[name]['front_end'] if not c['block'].startswith('dfe_lnkw')]   # noqa: E731
+    rest15 = lambda a, b: all(steps[a][k] == steps[b][k] for k in ('sensor_sites', 'records', 'timing', 'rows', 'first_row', 'head_lines', 'picture_rows', 'scaler_step'))   # noqa: E731
+    s18 = syn_ch('test18')
+    reg18 = {c['register']: c['new'] & 0xFFFF for c in nosyn('test18') if 'register' in c}
+    check(nosyn('test18') == steps['test12']['front_end'] and nosyn('test19') == steps['test14']['front_end'] and rest15('test18', 'test12') and rest15('test19', 'test14')
+          and s18 == syn_ch('test19') and not any(syn_ch('test%d' % k) for k in range(9, 18))
+          and [(c['block'], c['register']) for c in s18] == [('dfe_lnkw10', '0xfc0a1354'), ('dfe_lnkw11', '0xfc0a2354'), ('dfe_lnkw30', '0xfc0a1354'), ('dfe_lnkw31', '0xfc0a2354')]
+          and all(c['stock'] & 0xFFFF == 3505 and c['new'] == c['stock'] + 92 and c['new'] >> 16 == c['stock'] >> 16 and 'size' not in c for c in s18)
+          and [c['stock'] >> 16 for c in s18] == [763, 818, 763, 818],
+          'test18 = test12 + four words, test19 = test14 + the same four: the link window\'s last line 3505 -> 3597 on both channels, in the records of sync modes 1 and 3')
+    # the chain of windows, with the test's values: each window is as long as the next generator's frame
+    check((reg18['0xfc0a125c'] - 12 + 1 == reg18['0xfc0a1320'] + 1 == 3598) and (reg18['0xfc0a225c'] - 12 + 1 == reg18['0xfc0a2320'] + 1 == 3598)
+          and all((c['new'] & 0xFFFF) - 64 + 1 == reg18['0xfc0a%d420' % (1 + k % 2)] + 1 == 3534 for k, c in enumerate(s18))
+          and reg18['0xfc0a143c'] + 1 == reg18['0xfc0ad620'] + 1 == 3529
+          and (3505 - 64 + 1) + 92 == 3534,
+          'test18 values: receiver window 3598 = link frame 3598; link window 64..3597 = 3534 = image frame 3534 (tests 9 to 17: 3442); image window 3529 = output frame 3529')
+    d1218 = diff(cam_from(mem['test18']).mem, mem['test12'])
+    d1419 = diff(cam_from(mem['test19']).mem, mem['test14'])
+    d1819 = diff(cam_from(mem['test19']).mem, mem['test18'])
+    syn15 = [b for b in fe['blocks'] if b['name'].startswith('dfe_lnkw')]
+    drv15 = next(b for b in fe['blocks'] if b['name'] == 'dfe_drv')
+    insyn = lambda o: any(P(b['va']) <= o < P(b['va']) + b['len'] for b in syn15)   # noqa: E731
+    check(len(syn15) == 4 and all(b['len'] == 32 for b in syn15) and d1218 == d1419 and len(d1218) == 8 and all(insyn(o) for o in d1218)
+          and sorted(d1819) == sorted(diff(cam_from(mem['test14']).mem, mem['test12'])) and len(d1819) == 12
+          and all(P(drv15['va']) <= o < P(drv15['va']) + drv15['len'] for o in d1819)
+          and all(struct.unpack_from('<II', mem['test18'], P(b['va']) + 4)[0] in (64, ) and struct.unpack_from('<I', mem['test18'], P(b['va']) + 12)[0] & 0xFFFF == 3597 for b in syn15)
+          and all(struct.unpack_from('<I', stock, P(b['va']) + 4)[0] == 64 and struct.unpack_from('<I', stock, P(b['va']) + 12)[0] & 0xFFFF == 3505 for b in syn15),
+          'test18 differs from test12, and test19 from test14, in the same %d bytes, all in the four link window lists (first line 64 kept, last line 3597); test19 differs from test18 in the drive table only' % len(d1218))
+    for name in ('test18', 'test19'):
+        cam = cam_from(mem[name])
+        r, t = run(name, cam)
+        check(not r.bad and 'NOTHING TO DO' in t and not cam.writes, '%s again: NOTHING TO DO, no write' % name)
     d1112 = diff(cam_from(mem['test12']).mem, mem['test11'])
     check(len(d1112) == 3, 'test12 differs from test11 in %d bytes (one per port entry)' % len(d1112))
     t3, t9 = steps['test3'], steps['test9']
@@ -653,7 +711,7 @@ def main():
           and steps['test8']['rows'] == 3596 and steps['test8']['first_row'] == 327 and steps['test8']['timing'] == steps['test3']['timing']
           and steps['test8']['records'] == steps['test3']['records'],
           'test7 = test3 with the pair 815 / 1810; test8 = test3 with 3596 sensor rows; nothing else differs')
-    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17')):
+    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19')):
         r, t = run('dump', cam_from(mem[name]))
         check(('VERDICT READY (test %d applied)' % n) in t, 'dump after %s: READY (test %d applied)' % (name, n))
     # 5b. the second camera run's state (v2 test 2: sensor + records, timing pair still stock) is reported as partly applied

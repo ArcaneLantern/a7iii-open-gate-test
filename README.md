@@ -1,6 +1,37 @@
 # A7 III open-gate test kits (firmware 4.04)
 
-## Kit 2 v14 (2026-11-28): open-gate tests and debug dump
+## Kit 2 v15 (2026-11-28): open-gate tests and debug dump
+
+**v15, after the v14 run.** Tests 16 and 17 stood still exactly like tests 12 to 15: the link generator at line 156, column 53. So the sensor window is not the cause, and the reading given for v14 ("the frame is late") was wrong.
+
+This time the front end's set-up code was followed from the mode change to the register writes, and run in an emulator that logs every register it writes (1,324 for 4K 24p). That gave a rule and one place where the tests break it.
+
+1. **The rule.** Each generator of the front end opens a window for the next one, and the window is exactly as many lines long as the next generator's frame. This holds in 148 of 148 places in the 24 stock tables.
+2. **The break.** Tests 9 to 17 made every frame and every window 92 lines longer, except the link generator's window for the image generator. That window is not in the main register lists. It is written from a separate list, chosen by the "sync mode", which no test had changed.
+
+   | From → to | Stock 4K | Tests 9 to 17 | Tests 18 and 19 |
+   | --- | --- | --- | --- |
+   | receiver → link | window 3506 = frame 3506 | 3598 = 3598 | 3598 = 3598 |
+   | link → image | window 3442 = frame 3442 | **3442 against 3534** | 3534 = 3534 |
+   | image → output | window 3437 = frame 3437 | 3529 = 3529 | 3529 = 3529 |
+
+3. **It gives the stall position with no free number.** The image generator gets 3442 of its 3534 lines in the first frame and the last 92 when the window opens again at line 64 of the second: 64 + 92 = 156. Test 11 stood at the opening itself, link line 64 with the image generator at line 3442.
+
+The two new tests:
+
+- **test 18** = test 12 with the window's last line raised from 3505 to 3597: four words (both channels, in the lists of sync modes 1 and 3). The camera's log shows 4K movie running in sync mode 1.
+- **test 19** = test 14 (test 12 + the drive table's twelve heights) with the same four words.
+
+What is and is not established:
+
+- The rule and the unraised register are read from the firmware. That the image generator counts only while the window is open is inferred from the numbers. Two earlier readings of the same numbers were wrong (v13, v14).
+- The emulated set-up of tests 18 and 19 leaves no 4K line count at the stock value, on 24p and 25p, apart from two crop registers of a block the 4K movie mode does not run. The generator now refuses to build a design that fails this check.
+- The emulation covers the mode set-up, not the per-frame calls.
+- **Not explained:** the 12 black rows at the bottom of the frozen frames, and the fine red-blue row stripes (they were there in test 16, which wrote the stock sensor block registers).
+
+**Tester steps: [K2_TEST.md](K2_TEST.md).**
+
+### Kit 2 v14 (2026-11-28): the sensor window (not the cause)
 
 **v14, after the v13 run.** Tests 14 and 15 stood still exactly like tests 12 and 13: the link generator at line 156, column 53, in every print. So the drive table is not the cause, and the reading given for v13 ("the image stage ends each frame 92 lines short") was wrong.
 
@@ -209,7 +240,7 @@ The firmware shows a likely cause. Test 2 made the front-end records 624 lines t
 
 **Tester steps: [K2_TEST.md](K2_TEST.md).** Everything is changed only in the camera's working memory (RAM). The put-back step, a restart, or a battery pull undoes it.
 
-Each step is one service session that loads a small helper library on the camera (`windows/tools/camera_tests/K2_open_gate/helper/m3og.c`, built twenty-two times). The library is written to the service work partition at `/tmp/jiritsu/libJit.so`. The camera loads it, which runs the helper once. The kit then deletes the library. The helper writes its result to a RAM disk (`/tmp_network`; `/tmp/jiritsu` if that fails), from where it is read back and deleted.
+Each step is one service session that loads a small helper library on the camera (`windows/tools/camera_tests/K2_open_gate/helper/m3og.c`, built twenty-four times). The library is written to the service work partition at `/tmp/jiritsu/libJit.so`. The camera loads it, which runs the helper once. The kit then deletes the library. The helper writes its result to a RAM disk (`/tmp_network`; `/tmp/jiritsu` if that fails), from where it is read back and deleted.
 
 | Step | Launcher | Picture rows | Squeeze | Line period (59.94 / 50 system) | Line rate above stock |
 | --- | --- | --- | --- | --- | --- |
@@ -244,7 +275,7 @@ The test design (`og_m3_v2`) comes from the 4.04 firmware:
 - The front-end record of the 4K full-frame mode holds 65 height fields and the vertical scaler step.
 - The camera core's drive table holds the cycle pair. In every movie and live-view mode that has one, its line count covers the whole sensor frame and the pair fits inside the frame time. The new line periods leave the gap the 50 system leaves in stock.
 - The firmware's own code, run in an emulator, programs the new window and builds the drive table from the new pair. The one extra byte it changes is written too.
-- The twenty-two helper builds were run in an emulator against the 4.04 memory image: 344 checks, including both TV systems, roll-back, every refusal, the state v2's test 2 left, the two switch steps (one bit each, other bits kept, cleared by put back), and a full application log staying under the RAM disk's size.
+- The twenty-four helper builds were run in an emulator against the 4.04 memory image: 402 checks, including both TV systems, roll-back, every refusal, the state v2's test 2 left, the two switch steps (one bit each, other bits kept, cleared by put back), and a full application log staying under the RAM disk's size.
 
 What is not known: whether the pair is the only thing the camera core needs, and whether the front end keeps up with the shorter line period. If a test restarts the camera, the dump taken right after now includes the application log, where the firmware writes which check gave up.
 

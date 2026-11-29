@@ -1,23 +1,25 @@
-# A7 III kit 2 v14: two new tests
+# A7 III kit 2 v15: two new tests
 
-**If you ran kit 2 v13:** thank you. Both tests froze again, and that was the useful result: it ruled out the table those tests changed. The dumps and your clip, read together with the earlier ones, point somewhere else.
+**If you ran kit 2 v14:** thank you. Both tests froze again, and this time the clips were well exposed, so the frozen frame could be read properly. The result ruled out the sensor setting those tests changed.
 
-**What they show.** The camera does receive the whole taller frame. Your frozen clip is a complete frame with no noise at the bottom. The freeze comes from timing: part of the camera's front end is told to begin the next frame while the current one is still arriving, about 1 ms too early. In the stock camera the frame is finished by then. In our tests it is not, and the main reason seems to be a sensor setting all our tests have used since test 3: it makes the sensor read 327 rows before the picture starts, where the stock camera reads 45.
+**What we found.** Instead of another guess, we followed in the camera's program every setting its front end is given when the movie mode starts, and ran that code in an emulator to list all of them. The front end is a chain of stages. Each stage tells the next one how many lines to expect. Our tests had made the picture 92 lines taller in every stage except one hand-over, which sits in a separate list we had never looked at. It still said "stock height", so one stage was 92 lines short at the end of every frame. The numbers in your dumps fit that exactly.
 
-**What is new.** Two tests with that sensor setting put right.
+**What is new.** Two tests with that hand-over put right.
 
-- **test 16** starts the picture two rows lower and uses the camera's own sensor setting: 1 row is read before the picture.
-- **test 17** starts the picture higher and uses the matching setting for that: 117 rows before the picture. Its picture ends where the stock picture ends.
+- **test 18** is test 12 plus the corrected hand-over.
+- **test 19** is test 18 plus one more table at the taller height (the table test 14 changed).
+
+We think the picture has a fair chance of moving this time, perhaps 60 %. We have been wrong about this freeze before, so this is not a promise.
 
 **Five things to get right. Please check each:**
 
 1. **Record Setting must be 24p (NTSC) or 25p (PAL), full frame.** At 30p, or in HD, the camera uses a different mode and the tests do nothing.
-2. **Check the exposure first.** The last clips were almost all white. Before each part, look at the normal movie picture and set it so that it looks right (auto ISO is fine).
+2. **Check the exposure first.** Before each part, look at the normal movie picture and set it so that it looks right (auto ISO is fine).
 3. **Take the battery out for ten seconds before each part.** It resets the camera, and the log only keeps the first lines after a start.
 4. **Leave the dial on movie when you plug USB back in for the dump.**
 5. **If the picture freezes again:** press record for about 3 seconds anyway, then do the dump as written.
 
-**For each clip, please:** point the camera at something with detail from top to bottom (a bookshelf, a window, a page of text), hold still for the first 3 seconds, then move it around for the rest.
+**For each clip, please:** point the camera at something with detail from top to bottom (a bookshelf, a window, a page of text), hold still for the first 3 seconds, then move it around for the rest. If the picture moves, record about 10 seconds.
 
 Allow about 15 minutes. You need the A7 III on firmware 4.04, a charged battery, a memory card, and its USB data cable.
 
@@ -28,11 +30,11 @@ Allow about 15 minutes. You need the A7 III on firmware 4.04, a charged battery,
 | Step | Launcher | What it does |
 | --- | --- | --- |
 | dump | `open_gate_dump` | Read-only. Saves the camera's memory facts, the timing of the last frame and the camera's own log. |
-| test 16 | `open_gate_test16` | **New.** Test 12 with the picture from sensor row 329 and the camera's own sensor setting. Also sets `no restart` and the log. |
-| test 17 | `open_gate_test17` | **New.** Test 12 with the picture from sensor row 281 and the matching sensor setting. Also sets `no restart` and the log. |
+| test 18 | `open_gate_test18` | **New.** Test 12 plus the corrected hand-over between two front-end stages. Also sets `no restart` and the log. |
+| test 19 | `open_gate_test19` | **New.** Test 18 plus the taller drive table of test 14. Also sets `no restart` and the log. |
 | put back | `open_gate_putback` | Puts the 4.04 bytes back and clears the switches. Not needed in this run: the battery does it. |
 
-**Do not use `open_gate_nocheck` or `open_gate_test10`.** Tests 16 and 17 only go on a camera that is back to stock: one will not go on top of the other.
+**Do not use `open_gate_nocheck` or `open_gate_test10`.** Please take the battery out before each part, as written below, even though test 19 would go on top of test 18.
 
 Windows launchers are `windows/<name>.cmd`. On macOS, type `bash ` (with a trailing space), drag `macos/<name>.command` into Terminal, and press Return. Every step asks for the firmware version (type `4.04`). Every step except dump also asks you to type `YES`.
 
@@ -43,24 +45,24 @@ Windows launchers are `windows/<name>.cmd`. On macOS, type `bash ` (with a trail
 
 ## The run
 
-### Part 1: test 16
+### Part 1: test 18
 
 1. **Battery out for ten seconds**, then back in. Turn the camera on. Turn the dial to movie, check the picture is exposed normally, then turn it to a stills mode and plug in USB.
-2. Run **test 16**. Check it says `Outcome: DONE`.
+2. Run **test 18**. Check it says `Outcome: DONE`.
 3. Unplug USB. Turn the dial to **movie**. Watch for about 15 seconds:
    - does the picture keep moving, or does it stand still;
    - smooth or stutter;
    - is the bottom edge clean, or is there a black or noisy band;
    - any fine coloured stripes, or a step down the middle.
-4. Record about 6 seconds: still on something with detail, then moving. If the picture stands still, record about 3 seconds anyway.
-5. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 16 applied)`.
+4. Record about 10 seconds: still on something with detail, then moving. If the picture stands still, record about 3 seconds anyway.
+5. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 18 applied)`.
 
-### Part 2: test 17
+### Part 2: test 19
 
 6. **Battery out for ten seconds**, then back in. Turn the camera on, check the exposure in movie as in step 1, dial on a stills mode, plug in USB.
-7. Run **test 17**. Check it says `Outcome: DONE`.
+7. Run **test 19**. Check it says `Outcome: DONE`.
 8. Unplug USB. Turn the dial to **movie**. Watch and record as in steps 3 and 4.
-9. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 17 applied)`.
+9. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 19 applied)`.
 10. **Battery out for ten seconds** to finish.
 
 **If the camera shows no picture or does not respond:** take the battery out for ten seconds and tell us what the screen showed. If USB still works in that state, a **dump** before the battery pull helps a lot.
