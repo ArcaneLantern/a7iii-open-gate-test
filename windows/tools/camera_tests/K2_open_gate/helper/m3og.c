@@ -55,7 +55,13 @@
  *             the link generator at line 156 = 64 + 92: every frame and window of the front end's chain had been
  *             made 92 lines longer except this window, which is written from a list no test had changed (M3-F067).
  *   level 58  TEST 19 (v15). Test 14 (test 12 + the drive table's twelve heights) plus the same four words.
- *             Tests 9 to 19 also set the no-restart bit (level 41) and the status-print bits (level 43) themselves.
+ *   level 59  TEST 20 (v16). The 1.185x crop: the full-frame mode's heights and timing with the horizontal numbers of the
+ *             camera's own 1.2x crop mode (drive 0x13): two sensor registers (readout mode 0x0001 = 24, 0x023c = 109),
+ *             the front end's window widths, ports, stride and drive-table widths, the camera core's strip widths and
+ *             first-scaler step. The output stays 3840 x 2160, the 3:2 picture stretched 1.187 across it.
+ *   level 60  TEST 21 (v16). The full height with the whole chain: test 2's sensor window and records, the pair at the
+ *             stock frame time, every front-end list, the three ports, the drive table and the link window, all + 624.
+ *             Tests 9 to 21 also set the no-restart bit (level 41) and the status-print bits (level 43) themselves.
  *   level 31  PUT BACK. Writes the 4.04 bytes back wherever a test changed them, and clears the switch bits below.
  *   level 41  NO RESTART (v4). Sets bit 0x40 of the firmware's own switch byte for its output-sync refresh loop: the loop
  *             keeps retrying but never forces the restart. One byte.
@@ -102,18 +108,18 @@ typedef unsigned long long u64;
 #ifndef LEVEL
 #define LEVEL 1
 #endif
-#if LEVEL != 1 && LEVEL != 11 && !(LEVEL >= 21 && LEVEL <= 30) && LEVEL != 31 && LEVEL != 41 && LEVEL != 42 && LEVEL != 43 && !(LEVEL >= 51 && LEVEL <= 58)
-#error "LEVEL must be 1, 11, 21 to 30, 31, 41, 42, 43 or 51 to 58"
+#if LEVEL != 1 && LEVEL != 11 && !(LEVEL >= 21 && LEVEL <= 30) && LEVEL != 31 && LEVEL != 41 && LEVEL != 42 && LEVEL != 43 && !(LEVEL >= 51 && LEVEL <= 60)
+#error "LEVEL must be 1, 11, 21 to 30, 31, 41, 42, 43 or 51 to 60"
 #endif
 #define GUARD_ONLY (LEVEL == 41 || LEVEL == 42 || LEVEL == 43)
-/* v10: tests 9 to 19 also set the no-restart bit and the status-print bits themselves (one session instead of three) */
-#define TEST_SETS_FLAGS (LEVEL == 28 || LEVEL == 29 || LEVEL == 30 || (LEVEL >= 51 && LEVEL <= 58))
-/* the test a level writes: test1 = 0, test2..test11 = 1..10 (levels 21..30), test12..test19 = 11..18 (levels 51..58) */
+/* v10: tests 9 to 21 also set the no-restart bit and the status-print bits themselves (one session instead of three) */
+#define TEST_SETS_FLAGS (LEVEL == 28 || LEVEL == 29 || LEVEL == 30 || (LEVEL >= 51 && LEVEL <= 60))
+/* the test a level writes: test1 = 0, test2..test11 = 1..10 (levels 21..30), test12..test21 = 11..20 (levels 51..60) */
 #if LEVEL == 11
 #define TEST_IDX 0
 #elif LEVEL >= 21 && LEVEL <= 30
 #define TEST_IDX (LEVEL - 20)
-#elif LEVEL >= 51 && LEVEL <= 58
+#elif LEVEL >= 51 && LEVEL <= 60
 #define TEST_IDX (LEVEL - 40)
 #endif
 #define WRITES (LEVEL != 1)
@@ -121,11 +127,11 @@ typedef unsigned long long u64;
 struct ident { const char *name; u32 va; u32 len; u8 sha[32]; };
 /* poff[n]: where in PATCHES the bytes of test n+1 that differ from stock start; npatch[n] triplets {offset low,
  * offset high, value} (v11: offsets into one table instead of a pointer each, to keep the library in one packet) */
-struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[19]; u8 npatch[19]; };
+struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[21]; u16 npatch[21]; };
 struct range { const char *name; u32 va; u32 len; };
 #include "m3og_design.h"
 
-#define VERSION "m3og_v15"
+#define VERSION "m3og_v16"
 #define KLOG_PHYS 0x035A5000u
 #define KLOG_LEN 0x20000u
 #define RESULT_CAP (900u * 1024u)        /* /tmp_network is a 1024 KB tmpfs: the log copies stop here */
@@ -466,11 +472,11 @@ static u8 tgt_pool[N_STEPS][POOL_STEP];
 #define CUR(i) (cur_pool + boff[i])
 #define TGT(n, i) (tgt_pool[n] + boff[i])
 static u32 eq[N_BLOCKS];                /* bit 0: every byte is the stock byte; bit n: every byte is test n's byte */
-#if N_STEPS != 19
-#error "the state names below are for nineteen tests (eq[] has one bit for stock and one per test: thirty-two)"
+#if N_STEPS != 21
+#error "the state names below are for twenty-one tests (eq[] has one bit for stock and one per test: thirty-two)"
 #endif
 enum { ST_STOCK, ST_T1, ST_MIXED = ST_T1 + N_STEPS, ST_OTHER, ST_UNREAD };
-static const char *const STATE_NAME[] = {"STOCK", "TEST1", "TEST2", "TEST3", "TEST4", "TEST5", "TEST6", "TEST7", "TEST8", "TEST9", "TEST10", "TEST11", "TEST12", "TEST13", "TEST14", "TEST15", "TEST16", "TEST17", "TEST18", "TEST19",
+static const char *const STATE_NAME[] = {"STOCK", "TEST1", "TEST2", "TEST3", "TEST4", "TEST5", "TEST6", "TEST7", "TEST8", "TEST9", "TEST10", "TEST11", "TEST12", "TEST13", "TEST14", "TEST15", "TEST16", "TEST17", "TEST18", "TEST19", "TEST20", "TEST21",
                                          "MIXED", "OTHER", "NOT READ"};
 
 static void take_block(int i, const struct block *b)
@@ -852,6 +858,10 @@ static const char *const LEVEL_NAME =
     "test18";
 #elif LEVEL == 58
     "test19";
+#elif LEVEL == 59
+    "test20";
+#elif LEVEL == 60
+    "test21";
 #elif LEVEL == 41
     "norestart";
 #elif LEVEL == 42

@@ -1,27 +1,25 @@
-# A7 III kit 2 v15: two new tests
+# A7 III kit 2 v16: two new tests that can show an open-gate picture
 
-**If you ran kit 2 v14:** thank you. Both tests froze again, and this time the clips were well exposed, so the frozen frame could be read properly. The result ruled out the sensor setting those tests changed.
+**If you ran kit 2 v15:** thank you. Both tests ran with a live picture, which closes the freeze problem. They only added 92 sensor rows (2.7 % more height), so they were never going to look like open gate. The two tests below can.
 
-**What we found.** Instead of another guess, we followed in the camera's program every setting its front end is given when the movie mode starts, and ran that code in an emulator to list all of them. The front end is a chain of stages. Each stage tells the next one how many lines to expect. Our tests had made the picture 92 lines taller in every stage except one hand-over, which sits in a separate list we had never looked at. It still said "stock height", so one stage was 92 lines short at the end of every frame. The numbers in your dumps fit that exactly.
+**Test 20: a 3:2 crop.** The camera already has a crop mode of its own (about 1.2x, used at 60p on the 59.94 system). Its width is almost exactly what we want: 30 mm of the sensor across instead of 36, at the full 20 mm height, which is 3:2. Test 20 gives the normal 4K mode that mode's sideways numbers and keeps its own heights. **What you should see:** a picture about 1.19 times tighter side to side, the same top to bottom, and looking stretched sideways by about 1.19 (people look too wide). The file stays 3840 x 2160.
 
-**What is new.** Two tests with that hand-over put right.
+**Test 21: the full height.** The earlier full-height tests were made before we understood the front end. This one raises every height and every table by the full 624 rows (4036 sensor rows). **What you should see if it works:** more above and below than normal, everything looking about 1.19 times too wide and short.
 
-- **test 18** is test 12 plus the corrected hand-over.
-- **test 19** is test 18 plus one more table at the taller height (the table test 14 changed).
+We think each has a fair but not high chance (about 40 % and 30 %). If the picture freezes, goes black or the camera restarts, that is a result too: please say what happened and run the dump.
 
-We think the picture has a fair chance of moving this time, perhaps 60 %. We have been wrong about this freeze before, so this is not a promise.
+**Six things to get right. Please check each:**
 
-**Five things to get right. Please check each:**
+1. **Record Setting must be 24p (NTSC) or 25p (PAL), full frame.** At 30p, or in HD, the camera uses a different mode and the tests do nothing. Also **Super 35mm / APS-C off**.
+2. **Before the tests, record a stock reference:** 5 seconds with the camera on a tripod pointing at something with a straight horizontal and vertical edge (a door frame, a bookshelf, a window), after a battery pull. Name it `stock`. We need it to measure how much each test changes the field of view.
+3. **Check the exposure first.** Before each part, look at the normal movie picture and set it so that it looks right (auto ISO is fine).
+4. **Take the battery out for ten seconds before each part.** It resets the camera, and the log only keeps the first lines after a start.
+5. **Leave the dial on movie when you plug USB back in for the dump.**
+6. **Keep the camera on the same tripod and framing for both tests and the reference.** If the picture freezes, press record for about 3 seconds anyway.
 
-1. **Record Setting must be 24p (NTSC) or 25p (PAL), full frame.** At 30p, or in HD, the camera uses a different mode and the tests do nothing.
-2. **Check the exposure first.** Before each part, look at the normal movie picture and set it so that it looks right (auto ISO is fine).
-3. **Take the battery out for ten seconds before each part.** It resets the camera, and the log only keeps the first lines after a start.
-4. **Leave the dial on movie when you plug USB back in for the dump.**
-5. **If the picture freezes again:** press record for about 3 seconds anyway, then do the dump as written.
+**For each clip:** hold still for the first 3 seconds, then move the camera slowly for the rest. If the picture moves, record about 10 seconds.
 
-**For each clip, please:** point the camera at something with detail from top to bottom (a bookshelf, a window, a page of text), hold still for the first 3 seconds, then move it around for the rest. If the picture moves, record about 10 seconds.
-
-Allow about 15 minutes. You need the A7 III on firmware 4.04, a charged battery, a memory card, and its USB data cable.
+Allow about 25 minutes. You need the A7 III on firmware 4.04, a charged battery, a memory card, and its USB data cable.
 
 **How to undo it.** Taking the battery out for ten seconds puts the camera back to stock. So does the `putback` step. The power switch alone is **not** enough.
 
@@ -30,11 +28,11 @@ Allow about 15 minutes. You need the A7 III on firmware 4.04, a charged battery,
 | Step | Launcher | What it does |
 | --- | --- | --- |
 | dump | `open_gate_dump` | Read-only. Saves the camera's memory facts, the timing of the last frame and the camera's own log. |
-| test 18 | `open_gate_test18` | **New.** Test 12 plus the corrected hand-over between two front-end stages. Also sets `no restart` and the log. |
-| test 19 | `open_gate_test19` | **New.** Test 18 plus the taller drive table of test 14. Also sets `no restart` and the log. |
+| test 20 | `open_gate_test20` | **New.** The 1.185x crop. Also sets `no restart` and the log. |
+| test 21 | `open_gate_test21` | **New.** The full height with every table raised. Also sets `no restart` and the log. |
 | put back | `open_gate_putback` | Puts the 4.04 bytes back and clears the switches. Not needed in this run: the battery does it. |
 
-**Do not use `open_gate_nocheck` or `open_gate_test10`.** Please take the battery out before each part, as written below, even though test 19 would go on top of test 18.
+**Do not use `open_gate_nocheck` or `open_gate_test10`.** Please take the battery out before each part, as written below.
 
 Windows launchers are `windows/<name>.cmd`. On macOS, type `bash ` (with a trailing space), drag `macos/<name>.command` into Terminal, and press Return. Every step asks for the firmware version (type `4.04`). Every step except dump also asks you to type `YES`.
 
@@ -45,33 +43,39 @@ Windows launchers are `windows/<name>.cmd`. On macOS, type `bash ` (with a trail
 
 ## The run
 
-### Part 1: test 18
+### Part 0: the stock reference
 
-1. **Battery out for ten seconds**, then back in. Turn the camera on. Turn the dial to movie, check the picture is exposed normally, then turn it to a stills mode and plug in USB.
-2. Run **test 18**. Check it says `Outcome: DONE`.
-3. Unplug USB. Turn the dial to **movie**. Watch for about 15 seconds:
+1. **Battery out for ten seconds**, then back in. Turn the camera on, dial to movie, tripod, framing as described above.
+2. Record 5 seconds. Do not touch anything else. Do not run any step. Keep the camera framed exactly like this for parts 1 and 2.
+
+### Part 1: test 20
+
+3. **Battery out for ten seconds**, then back in. Turn the camera on. Turn the dial to movie, check the picture is exposed normally, then turn it to a stills mode and plug in USB.
+4. Run **test 20**. Check it says `Outcome: DONE`.
+5. Unplug USB. Turn the dial to **movie**. Watch for about 15 seconds:
    - does the picture keep moving, or does it stand still;
+   - is it narrower and stretched sideways compared with part 0;
    - smooth or stutter;
    - is the bottom edge clean, or is there a black or noisy band;
    - any fine coloured stripes, or a step down the middle.
-4. Record about 10 seconds: still on something with detail, then moving. If the picture stands still, record about 3 seconds anyway.
-5. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 18 applied)`.
+6. Record about 10 seconds. If the picture stands still, record about 3 seconds anyway.
+7. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 20 applied)`.
 
-### Part 2: test 19
+### Part 2: test 21
 
-6. **Battery out for ten seconds**, then back in. Turn the camera on, check the exposure in movie as in step 1, dial on a stills mode, plug in USB.
-7. Run **test 19**. Check it says `Outcome: DONE`.
-8. Unplug USB. Turn the dial to **movie**. Watch and record as in steps 3 and 4.
-9. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 19 applied)`.
-10. **Battery out for ten seconds** to finish.
+8. **Battery out for ten seconds**, then back in. Turn the camera on, check the exposure in movie as in step 3, dial on a stills mode, plug in USB.
+9. Run **test 21**. Check it says `Outcome: DONE`.
+10. Unplug USB. Turn the dial to **movie**. Watch and record as in steps 5 and 6. Is it taller (more above and below) and squashed?
+11. Leave the dial on movie. Plug in USB. Run **dump**. It should say `VERDICT READY (test 21 applied)`.
+12. **Battery out for ten seconds** to finish.
 
 **If the camera shows no picture or does not respond:** take the battery out for ten seconds and tell us what the screen showed. If USB still works in that state, a **dump** before the battery pull helps a lot.
 
 ## Please send back
 
 - The new `M3K2_…` folders in `windows/camera_private`, zipped.
-- Both clips at full 3840×2160 (the original files if they are small enough), named so we can tell which part each is.
-- One line per part: moving or standing still, smooth or stuttering, the bottom edge, stripes or a step, anything else you saw.
+- Three clips at full 3840 x 2160, trimmed without re-encoding if they are large: the stock reference, test 20 and test 21, named so we can tell which is which.
+- One line per part: moving or standing still, narrower or taller or the same, smooth or stuttering, the bottom edge, stripes or a step, anything else you saw.
 
 **Please send the zips privately, not in a public channel.** The dump copies parts of the camera's working memory, its kernel log and the camera's own log as text. MAC addresses are blanked and the processor's serial line is not copied, but the camera's own log may name the camera or the lens by serial number. We cannot promise that nothing in there identifies the camera.
 

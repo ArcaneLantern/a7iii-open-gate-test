@@ -28,7 +28,7 @@ ROOT = HERE.parents[2]
 AVCAM = ROOT / 'work' / 'extracted' / 'a7m3_404' / '0700_part_image' / 'dev' / 'nflasha3' / 'av-cam.bin'
 KEMCO = ROOT / 'work' / 'extracted' / 'a7m3_404' / 'update' / '0800_appli' / 'setting' / 'kemco.txt'
 DESIGN = ROOT / 'modding' / 'designs' / 'og_m3_v2.json'
-LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'putback', 'norestart', 'nocheck', 'dfelog')}
+LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'test20', 'test21', 'putback', 'norestart', 'nocheck', 'dfelog')}
 
 BASE, STACK, STACK_SZ, RET = 0x10000000, 0x7E000000, 0x100000, 0x7F000000
 AV_PHYS, AV_END, KLOG_PHYS, KLOG_LEN = 0x035C6000, 0x048C6000, 0x035A5000, 0x20000
@@ -347,7 +347,7 @@ def main():
     check(not r.bad, 'dump: runs to the end (%s)' % (r.bad or 'ok'))
     check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 and t.count('  matches 4.04') == 16,
           'dump: LIRO header + 2 code ranges SAME, 16 image pages reported, verdict READY (stock)')
-    check(N_BLK == 27 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK, 'dump: TV system 59.94 found, %d blocks STOCK' % N_BLK)
+    check(N_BLK == 28 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK, 'dump: TV system 59.94 found, %d blocks STOCK' % N_BLK)
     check(not cam.writes and diff(cam.mem) == [], 'dump: memory untouched, no pwrite')
     check('0123456789abcdef' not in t and 'not copied by m3og' in t, 'dump: the cpuinfo Serial line is not copied')
     check('12:34:56:ab:cd:ef' not in t and 'xx:xx:xx:xx:xx:xx' in t and 'liro: resume (WBI)' in t, 'dump: kernel log copied as text, MAC address blanked')
@@ -416,7 +416,7 @@ def main():
     # 3. test 2 on top of test 1; then tests 2, 3, 4 on stock
     r, t = run('test2', cam_from(mem['test1']))
     check(not r.bad and 'DONE: ' in t and 'READY (test 2 applied)' in t, 'test2 after test1: DONE, READY (test 2 applied)')
-    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19')):
+    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19'), (20, 'test20'), (21, 'test21')):
         cam = Camera()
         r, t = run(name, cam)
         dn = diff(cam.mem)
@@ -522,6 +522,19 @@ def main():
         cam = cam_from(pal_tn, system='50')
         r, t = run('putback', cam)
         check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after %s on the 50-system camera: memory as before' % name)
+    for n, name in ((20, 'test20'), (21, 'test21')):
+        cam = cam_from(pal_stock, system='50')
+        r, t = run(name, cam)
+        dpal = [o for o in diff(cam.mem, pal_stock) if o not in (P(0x6433CD5E), P(int(design['status_print']['flag_va'], 16)))]
+        parts = (not r.bad, ('READY (test %d applied)' % n) in t.split('after:')[-1], in_blocks(dpal, '50'), front_end_ok(cam.mem, name, '50'), sensor_ok(cam.mem, name), records_ok(cam.mem, name))
+        if not all(parts):
+            print('   parts', name, parts, r.bad)
+        check(all(parts),
+              '%s on a 50-system camera: DONE, %d bytes changed inside the blocks, front end, sensor and records hold the design values' % (name, len(dpal)))
+        pal_tn = bytes(cam.mem)
+        cam = cam_from(pal_tn, system='50')
+        r, t = run('putback', cam)
+        check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after %s on the 50-system camera: memory as before' % name)
     cam = cam_from(pal_t12, system='50')
     r, t = run('putback', cam)
     check('READY (stock)' in t and bytes(cam.mem) == pal_stock, 'putback after test12 on the 50-system camera: memory as before')
@@ -536,13 +549,16 @@ def main():
                         ('test17', 'test6'), ('test9', 'test17'),
                         ('test18', 'test14'), ('test18', 'test15'), ('test18', 'test10'), ('test18', 'test16'), ('test18', 'test17'), ('test18', 'test19'),
                         ('test19', 'test16'), ('test19', 'test17'), ('test12', 'test18'), ('test14', 'test18'), ('test16', 'test18'), ('test12', 'test19'),
-                        ('test14', 'test19'), ('test17', 'test19'), ('test18', 'test4'), ('test19', 'test2')):
+                        ('test14', 'test19'), ('test17', 'test19'), ('test18', 'test4'), ('test19', 'test2'),
+                        ('test20', 'test18'), ('test20', 'test12'), ('test20', 'test3'), ('test20', 'test21'), ('test21', 'test20'), ('test21', 'test2'),
+                        ('test21', 'test18'), ('test21', 'test3'), ('test18', 'test20'), ('test18', 'test21'), ('test12', 'test20'), ('test16', 'test21'),
+                        ('test19', 'test20'), ('test1', 'test20'), ('test20', 'test1'), ('test2', 'test21'), ('test14', 'test21'), ('test20', 'test16')):
         cam = cam_from(mem[under])
         r, t = run(over, cam)
         check(not r.bad and 'run the put-back first' in t and not cam.writes and bytes(cam.mem) == mem[under],
               '%s over %s: NOT DONE, nothing written' % (over, under))
     # 5. put back
-    for name in ('test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19'):
+    for name in ('test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'test20', 'test21'):
         cam = cam_from(mem[name])
         r, t = run('putback', cam)
         check(not r.bad and 'DONE: ' in t and 'READY (stock)' in t and bytes(cam.mem) == bytes(stock), 'putback after %s: memory equals 4.04 again' % name)
@@ -685,10 +701,58 @@ def main():
           and all(struct.unpack_from('<II', mem['test18'], P(b['va']) + 4)[0] in (64, ) and struct.unpack_from('<I', mem['test18'], P(b['va']) + 12)[0] & 0xFFFF == 3597 for b in syn15)
           and all(struct.unpack_from('<I', stock, P(b['va']) + 4)[0] == 64 and struct.unpack_from('<I', stock, P(b['va']) + 12)[0] & 0xFFFF == 3505 for b in syn15),
           'test18 differs from test12, and test19 from test14, in the same %d bytes, all in the four link window lists (first line 64 kept, last line 3597); test19 differs from test18 in the drive table only' % len(d1218))
-    for name in ('test18', 'test19'):
+    for name in ('test18', 'test19', 'test20', 'test21'):
         cam = cam_from(mem[name])
         r, t = run(name, cam)
         check(not r.bad and 'NOTHING TO DO' in t and not cam.writes, '%s again: NOTHING TO DO, no write' % name)
+    # v16: test 20 = the 1.185x crop composite, test 21 = the full height with the whole chain (M3-F078)
+    cam = cam_from(mem['test1'])
+    r, t = run('test21', cam)
+    check(not r.bad and 'DONE: ' in t and 'READY (test 21 applied)' in t and bytes(cam.mem) == mem['test21'],
+          'test21 after test1: DONE (test 1 wrote the same sensor window), READY (test 21 applied)')
+    s20, s21 = steps['test20'], steps['test21']
+    fes = lambda n: [c for c in steps[n]['front_end']]   # noqa: E731
+    sites20 = {s['reg']: (s['stock'], s['new']) for s in s20['sensor_sites']}
+    check(s20['rows_added'] == 0 and s20['first_row'] == 373 and s20['rows'] == 3412 and s20['head_lines'] == 3426 and s20['picture_rows'] == 3376
+          and s20['timing'] == steps['test1']['timing'] and s20['scaler_step'] == 5818
+          and {k: v for k, v in sites20.items() if v[0] != v[1]} == {'0x0001': ('16', '18'), '0x023c': ('30', '6d')}
+          and all(v[0] == v[1] for k, v in sites20.items() if k not in ('0x0001', '0x023c')),
+          'test20: the full-frame rows (3412 from 373), stock timing pair and scaler step; the sensor list differs from stock in two registers: 0x0001 22 -> 24 and 0x023c 48 -> 109')
+    f20 = {(c['block'], c.get('register') or c.get('word_offset')): c for c in fes('test20')}
+    port = lambda b: {c['word_offset']: (c['stock'], c['new']) for c in fes('test20') if c['block'] == b}   # noqa: E731
+    check(port('dfe_port5') == {'0x00': (6080, 5056), '0x06': (2816, 2432)} or port('dfe_port5') == {'0x00': (6080, 5056), '0x06': (2816, 2432)},
+          'test20 port 5: stride 6080 -> 5056 and width 2816 -> 2432, lines stay 3437')
+    check(port('dfe_port6') == {'0x00': (6080, 5056), '0x02': (2816, 2432), '0x06': (3264, 2624)}
+          and port('dfe_port9') == {'0x00': (6080, 5056), '0x06': (6080, 5056)},
+          'test20 ports 6 and 9: stride 5056, x 2432, widths 2624 and 5056, lines stay 3437')
+    h = lambda r: f20[r]['new']   # noqa: E731
+    check(not any(k[0] in ('dfe_trs_ntsc', 'dfe_trs_pal') or k[1] in ('0xfc0a1220', '0xfc0a2220', '0xfc0a1320', '0xfc0a1324', '0xfc0a1420', '0xfc0a1424', '0xfc0a1368', '0xfc0a1440') for k in f20)
+          and not [c for c in fes('test20') if 'register' in c and (c['new'] & 0xFFFF) != (c['stock'] & 0xFFFF) and 2000 < (c['stock'] & 0xFFFF) < 3600 and c['block'] not in ('dfe_mux0', 'dfe_of0') and c['register'] not in ('0xfc0a2290', '0xfc0a22a0')],
+          'test20 keeps the cycles, the event positions and the transfer list (the sensor line time stays that of the full-frame mode) and changes no low half that holds a line count')
+    check(h(('dfe_rcv0', '0xfc0a1244')) >> 16 == 634 and h(('dfe_rcv0', '0xfc0a1244')) & 0xFFFF == 3519
+          and h(('dfe_lnk0', '0xfc0a1344')) >> 16 == 634 and h(('dfe_lnk0', '0xfc0a1344')) & 0xFFFF == 3505
+          and h(('dfe_img0', '0xfc0a1434')) >> 16 == 634 and h(('dfe_img0', '0xfc0a1434')) & 0xFFFF == 3441
+          and h(('dfe_lnk1', '0xfc0a2344')) >> 16 == 657 and h(('dfe_img1', '0xfc0a2434')) >> 16 == 657
+          and h(('dfe_of0', '0xfc0ad314')) == 79 * 3437 - 1 and h(('dfe_mux0', '0xfc0a7018')) == 632 * 3426
+          and h(('dfe_lnkw10', '0xfc0a1354')) >> 16 == 634 and h(('dfe_lnkw10', '0xfc0a1354')) & 0xFFFF == 3505,
+          'test20 values: window widths 634 / 657 (stock 762 / 818), line counts unchanged (3519, 3505, 3441), output frame 79 x 3437 - 1, mux 632 x 3426, link window 634 x 3505')
+    check(all(fes('test20') and steps['test20']['records'][k] for k in steps['test20']['records'])
+          and len(steps['test20']['records']['0x63e0d798']) == 126 and len(steps['test20']['records']['0x63e12b98']) == 157
+          and all(w['new'] != w['stock'] for ws in steps['test20']['records'].values() for w in ws)
+          and next(w for w in steps['test20']['records']['0x63e0d798'] if w['word'] == 262) == {'word': 262, 'offset': '0x20c', 'stock': 6281, 'new': 5238}
+          and next(w for w in steps['test20']['records']['0x63e12b98'] if w['word'] == 264)['new'] == 4128
+          and not [w for ws in steps['test20']['records'].values() for w in ws if w['word'] in (263, 261, 5, 1)],
+          'test20 records: 126 words of key 0x0a and 157 of key 0x19 take the crop mode\'s horizontal values (step 6281 -> 5238, right strip phase 16184 -> 4128); the vertical step 5818 and the heights stay')
+    check(s21['rows_added'] == 624 and s21['first_row'] == 61 and s21['rows'] == 4036 and s21['head_lines'] == 4050 and s21['picture_rows'] == 4000
+          and s21['timing']['59.94']['H2'] == 707 and s21['timing']['59.94']['V2'] == 2030 and s21['timing']['50']['H2'] == 696 and s21['timing']['50']['V2'] == 2030
+          and s21['sensor_sites'] == steps['test2']['sensor_sites'] and s21['records'] == steps['test2']['records'] and s21['scaler_step'] == 6888,
+          'test21: test 2\'s sensor window (4036 rows from 61), both records and step 6888, the pair at the stock frame time (707 / 2030, PAL 696 / 2030)')
+    p21 = {c['block']: c for c in fes('test21') if c['block'].startswith('dfe_port')}
+    check(all(c['new'] == 4061 and c['stock'] == 3437 for c in p21.values()) and len(p21) == 3 and 6080 * 4061 <= 0x1800000
+          and len([c for c in fes('test21') if c['block'] == 'dfe_drv']) == 12 and all(c['new'] == c['stock'] + 624 for c in fes('test21') if c['block'] == 'dfe_drv')
+          and all((c['new'] & 0xFFFF) == 3505 + 624 for c in fes('test21') if c['block'].startswith('dfe_lnkw'))
+          and f20 is not None and next(c for c in fes('test21') if c['block'] == 'dfe_rcv0' and c['register'] == '0xfc0a1224')['new'] == 3519 + 624,
+          'test21: ports 4061 lines (6080 x 4061 fits the 0x1800000 block), the twelve drive-table heights, the link window and the lists all + 624')
     d1112 = diff(cam_from(mem['test12']).mem, mem['test11'])
     check(len(d1112) == 3, 'test12 differs from test11 in %d bytes (one per port entry)' % len(d1112))
     t3, t9 = steps['test3'], steps['test9']
@@ -711,7 +775,7 @@ def main():
           and steps['test8']['rows'] == 3596 and steps['test8']['first_row'] == 327 and steps['test8']['timing'] == steps['test3']['timing']
           and steps['test8']['records'] == steps['test3']['records'],
           'test7 = test3 with the pair 815 / 1810; test8 = test3 with 3596 sensor rows; nothing else differs')
-    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19')):
+    for n, name in ((2, 'test2'), (3, 'test3'), (4, 'test4'), (5, 'test5'), (6, 'test6'), (7, 'test7'), (8, 'test8'), (9, 'test9'), (10, 'test10'), (11, 'test11'), (12, 'test12'), (13, 'test13'), (14, 'test14'), (15, 'test15'), (16, 'test16'), (17, 'test17'), (18, 'test18'), (19, 'test19'), (20, 'test20'), (21, 'test21')):
         r, t = run('dump', cam_from(mem[name]))
         check(('VERDICT READY (test %d applied)' % n) in t, 'dump after %s: READY (test %d applied)' % (name, n))
     # 5b. the second camera run's state (v2 test 2: sensor + records, timing pair still stock) is reported as partly applied

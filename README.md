@@ -1,6 +1,28 @@
 # A7 III open-gate test kits (firmware 4.04)
 
-## Kit 2 v15 (2026-11-28): open-gate tests and debug dump
+## Kit 2 v16 (2026-12-01): the 1.185x crop and the full height
+
+**v16, after the v15 run.** Tests 18 and 19 ran with a live, steady picture and none of the stall messages of the earlier tests: the link generator's window for the image generator was the cause of the freeze, and a taller frame runs when every frame and window of the front end's chain is raised. They add 92 rows (2.7 %), so the picture looks like stock; they were never an open-gate test.
+
+Two tests that can show an open-gate picture:
+
+- **test 20, the 1.185x crop (3:2 at the 16:9 height).** The firmware has its own 1.2x crop mode (drive 0x13, 59.94 system only, 5056 pixels wide, 59.94p). Compared register by register with the 4K full-frame mode it differs in widths (window widths, strides, port widths, the camera core's strip widths, the first scaler's horizontal step 6281 -> 5238) and in heights and timing. Test 20 takes the crop mode's widths and keeps the full-frame heights and timing:
+  - sensor: 0x0001 = 24 and 0x023c = 109 (the two registers that differ between the two modes outside the vertical window);
+  - front end: window widths 762 / 818 -> 634 / 657 (units of 4 pixels), stride 6080 -> 5056, port widths, the drive table's widths; cycles, event positions and the transfer list stay (the sensor's line time stays the full-frame mode's);
+  - camera core: 126 words of the key 0x0a record and 157 of the key 0x19 record;
+  - the firmware's own set-up code, run in an emulator, writes exactly these values in all 56 list registers that change (24p and 25p); 8 more are derived by code.
+  - The file stays 3840 x 2160, the 3:2 picture stretched 1.187 across it; de-squeezed in post it is 3240 x 2160.
+- **test 21, the full height with the whole chain.** Test 2's sensor window (4036 rows from row 61) and records, the pair at the stock frame time (707 / 2030, PAL 696 / 2030), every list, the three ports at 4061 lines (6080 x 4061 = 24.7 MB of the 25.17 MB block), the drive table and the link window, all + 624. Squeezed 1.185. The earlier +624 tests were all run before the front end's tables were known.
+
+What is and is not established:
+
+- The crop mode's numbers are the camera's own, and the emulated set-up confirms the patches land. That a mix of the two modes works is untested. About 104 differing register halves are kept at the full-frame value by judgement (cycles, event positions, line counts), and about 10 words and registers were not understood (listed in `modding/CROP_OG_M3.md`).
+- The test 21 line rate is 15 % (PAL 18 %) above any stock mode's.
+- Nothing here has been run on a camera.
+
+**Tester steps: [K2_TEST.md](K2_TEST.md).**
+
+### Kit 2 v15 (2026-11-28): the link generator's window (the freeze)
 
 **v15, after the v14 run.** Tests 16 and 17 stood still exactly like tests 12 to 15: the link generator at line 156, column 53. So the sensor window is not the cause, and the reading given for v14 ("the frame is late") was wrong.
 
@@ -240,7 +262,7 @@ The firmware shows a likely cause. Test 2 made the front-end records 624 lines t
 
 **Tester steps: [K2_TEST.md](K2_TEST.md).** Everything is changed only in the camera's working memory (RAM). The put-back step, a restart, or a battery pull undoes it.
 
-Each step is one service session that loads a small helper library on the camera (`windows/tools/camera_tests/K2_open_gate/helper/m3og.c`, built twenty-four times). The library is written to the service work partition at `/tmp/jiritsu/libJit.so`. The camera loads it, which runs the helper once. The kit then deletes the library. The helper writes its result to a RAM disk (`/tmp_network`; `/tmp/jiritsu` if that fails), from where it is read back and deleted.
+Each step is one service session that loads a small helper library on the camera (`windows/tools/camera_tests/K2_open_gate/helper/m3og.c`, built twenty-six times). The library is written to the service work partition at `/tmp/jiritsu/libJit.so`. The camera loads it, which runs the helper once. The kit then deletes the library. The helper writes its result to a RAM disk (`/tmp_network`; `/tmp/jiritsu` if that fails), from where it is read back and deleted.
 
 | Step | Launcher | Picture rows | Squeeze | Line period (59.94 / 50 system) | Line rate above stock |
 | --- | --- | --- | --- | --- | --- |
@@ -275,7 +297,7 @@ The test design (`og_m3_v2`) comes from the 4.04 firmware:
 - The front-end record of the 4K full-frame mode holds 65 height fields and the vertical scaler step.
 - The camera core's drive table holds the cycle pair. In every movie and live-view mode that has one, its line count covers the whole sensor frame and the pair fits inside the frame time. The new line periods leave the gap the 50 system leaves in stock.
 - The firmware's own code, run in an emulator, programs the new window and builds the drive table from the new pair. The one extra byte it changes is written too.
-- The twenty-four helper builds were run in an emulator against the 4.04 memory image: 402 checks, including both TV systems, roll-back, every refusal, the state v2's test 2 left, the two switch steps (one bit each, other bits kept, cleared by put back), and a full application log staying under the RAM disk's size.
+- The twenty-six helper builds were run in an emulator against the 4.04 memory image: 457 checks, including both TV systems, roll-back, every refusal, the state v2's test 2 left, the two switch steps (one bit each, other bits kept, cleared by put back), and a full application log staying under the RAM disk's size.
 
 What is not known: whether the pair is the only thing the camera core needs, and whether the front end keeps up with the shorter line period. If a test restarts the camera, the dump taken right after now includes the application log, where the firmware writes which check gave up.
 
