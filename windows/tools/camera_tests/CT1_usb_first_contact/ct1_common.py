@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern>
 """Shared pieces of camera test CT1 (first contact over USB-C, reads only).
 
 Holds the things every stage relies on:

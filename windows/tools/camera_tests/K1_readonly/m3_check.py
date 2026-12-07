@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern>
 """A7 III (ILCE-7M3, firmware 4.04) kit 1 v2: service-mode file check. No camera file, setting or memory is written.
 
 v2 (m3kit1_v2, 2026-11-26). The v1 run on the first tester's camera logged in and read the product information, but

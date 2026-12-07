@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only. Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern> */
 /*
  * m3og: the helper library of the A7 III (ILCE-7M3, firmware 4.04) open-gate test kit 2 (a7m3_map, design og_m3_v2).
  *
@@ -61,7 +62,17 @@
  *             first-scaler step. The output stays 3840 x 2160, the 3:2 picture stretched 1.187 across it.
  *   level 60  TEST 21 (v16). The full height with the whole chain: test 2's sensor window and records, the pair at the
  *             stock frame time, every front-end list, the three ports, the drive table and the link window, all + 624.
- *             Tests 9 to 21 also set the no-restart bit (level 41) and the status-print bits (level 43) themselves.
+ *             Tests 9 to 27 also set the no-restart bit (level 41) and the status-print bits (level 43) themselves.
+ *   v17: test 20 is WITHDRAWN (a user may have run it; it left two camera-core gaps, bionz_x_map BX-F004 / BX-F013). Its
+ *             level and bytes stay as they were so that a result file of it can still be read; the kit has no launcher
+ *             for it. Six new tests (bionz_x_map NEXT_TESTS_PLAN.md):
+ *   level 61  TEST 22. The 1.185x crop squeezed into 3840 x 2160: test 20's sensor and front end, the camera-core records
+ *             from the register-level crop composite (every width at the crop mode's value, every height at full frame).
+ *   level 62  TEST 23. Test 22 recorded at 3456 x 2304 (exact 3:2; the Rc engine scales 3912 x 2376 down to it).
+ *   level 63  TEST 24. Full frame squeezed into 3840 x 2160: test 21's bytes.
+ *   level 64  TEST 25. Test 24 recorded at 3456 x 2304.
+ *   level 65  TEST 26. Test 22 with the camera core's post-scaler at 2832 lines per strip, recorded at 3840 x 2560.
+ *   level 66  TEST 27. Test 24 with the same post-scaler, recorded at 3840 x 2560.
  *   level 31  PUT BACK. Writes the 4.04 bytes back wherever a test changed them, and clears the switch bits below.
  *   level 41  NO RESTART (v4). Sets bit 0x40 of the firmware's own switch byte for its output-sync refresh loop: the loop
  *             keeps retrying but never forces the restart. One byte.
@@ -96,6 +107,11 @@
  * loaded again from the warm-boot image (seen after the forced restart of the second run, and after a battery pull).
  * The power switch alone does not reset RAM on this platform family.
  *
+ * v17: tests 23 and 25 to 27 also write bytes of libmpr.so (the recorder library, mapped in this process) and tests 26
+ * and 27 bytes of dmm.ko's parsed memory table (kernel memory, reached through the kernel's own page table); see "v17:
+ * libmpr.so and dmm.ko" below. The same rules hold for them: only the 4.04 bytes or the target, read back, put back on
+ * any failure, RAM only. The dump also copies dmm.ko's own status files (/proc/udm).
+ *
  * It writes ONE file: /tmp_network/m3og_result.txt (a RAM tmpfs in service mode), or if that cannot be created,
  * /tmp/jiritsu/m3og_result.txt. If either already exists it does nothing at all. No other file is written, no ioctl,
  * no mmap, no process, no library call (the library has no imports).
@@ -108,18 +124,18 @@ typedef unsigned long long u64;
 #ifndef LEVEL
 #define LEVEL 1
 #endif
-#if LEVEL != 1 && LEVEL != 11 && !(LEVEL >= 21 && LEVEL <= 30) && LEVEL != 31 && LEVEL != 41 && LEVEL != 42 && LEVEL != 43 && !(LEVEL >= 51 && LEVEL <= 60)
-#error "LEVEL must be 1, 11, 21 to 30, 31, 41, 42, 43 or 51 to 60"
+#if LEVEL != 1 && LEVEL != 11 && !(LEVEL >= 21 && LEVEL <= 30) && LEVEL != 31 && LEVEL != 41 && LEVEL != 42 && LEVEL != 43 && !(LEVEL >= 51 && LEVEL <= 66)
+#error "LEVEL must be 1, 11, 21 to 30, 31, 41, 42, 43 or 51 to 66"
 #endif
 #define GUARD_ONLY (LEVEL == 41 || LEVEL == 42 || LEVEL == 43)
-/* v10: tests 9 to 21 also set the no-restart bit and the status-print bits themselves (one session instead of three) */
-#define TEST_SETS_FLAGS (LEVEL == 28 || LEVEL == 29 || LEVEL == 30 || (LEVEL >= 51 && LEVEL <= 60))
-/* the test a level writes: test1 = 0, test2..test11 = 1..10 (levels 21..30), test12..test21 = 11..20 (levels 51..60) */
+/* v10: tests 9 to 27 also set the no-restart bit and the status-print bits themselves (one session instead of three) */
+#define TEST_SETS_FLAGS (LEVEL == 28 || LEVEL == 29 || LEVEL == 30 || (LEVEL >= 51 && LEVEL <= 66))
+/* the test a level writes: test1 = 0, test2..test11 = 1..10 (levels 21..30), test12..test27 = 11..26 (levels 51..66) */
 #if LEVEL == 11
 #define TEST_IDX 0
 #elif LEVEL >= 21 && LEVEL <= 30
 #define TEST_IDX (LEVEL - 20)
-#elif LEVEL >= 51 && LEVEL <= 60
+#elif LEVEL >= 51 && LEVEL <= 66
 #define TEST_IDX (LEVEL - 40)
 #endif
 #define WRITES (LEVEL != 1)
@@ -127,11 +143,11 @@ typedef unsigned long long u64;
 struct ident { const char *name; u32 va; u32 len; u8 sha[32]; };
 /* poff[n]: where in PATCHES the bytes of test n+1 that differ from stock start; npatch[n] triplets {offset low,
  * offset high, value} (v11: offsets into one table instead of a pointer each, to keep the library in one packet) */
-struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[21]; u16 npatch[21]; };
+struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[27]; u16 npatch[27]; };
 struct range { const char *name; u32 va; u32 len; };
 #include "m3og_design.h"
 
-#define VERSION "m3og_v16"
+#define VERSION "m3og_v17"
 #define KLOG_PHYS 0x035A5000u
 #define KLOG_LEN 0x20000u
 #define RESULT_CAP (900u * 1024u)        /* /tmp_network is a 1024 KB tmpfs: the log copies stop here */
@@ -157,7 +173,8 @@ struct range { const char *name; u32 va; u32 len; };
 #define O_DIRECTORY 0x4000
 #define EEXIST 17
 
-static long sc6(long n, long a, long b, long c, long d, long e, long f)
+/* always inlined (v17): each system call keeps its own "mov r7, #n ; svc 0", which emu_m3og.py's audit reads */
+static inline __attribute__((always_inline)) long sc6(long n, long a, long b, long c, long d, long e, long f)
 {
     register long r0 __asm__("r0") = a;
     register long r1 __asm__("r1") = b;
@@ -456,10 +473,152 @@ static int identity(int *loc)
     return ok;
 }
 
+/* ------------------------------------------------------------------ v17: libmpr.so and dmm.ko */
+
+/* Tests 23 and 25 to 27 also change bytes outside av-cam:
+ *   libmpr.so, the recorder library, mapped in THIS process (im.elf, run 14's /proc/self/maps): its text is found in
+ *   /proc/self/maps and must be the 4.04 file's (size, ELF header, the four pages that hold the sites, with the sites'
+ *   own bytes taken as stock). A site is written with mprotect (read-write-execute for its page, then back to
+ *   read-execute) and the instruction cache is flushed. The pages become this process's own copy: RAM only.
+ *   dmm.ko's parsed DmmConfig unit records (tests 26 and 27): dmm.ko keeps them in its .bss (vmalloc'd, so not one
+ *   physical range). /sys/module/dmm/sections/.bss gives the address; each page's physical address comes from a
+ *   read-only walk of the kernel's page table through /dev/mem, after checking that the table is where it should be
+ *   (its entry for the linear map is a section for physical 0). A record is written only if it holds the file's bytes.
+ * If either cannot be reached, its blocks are NOT REACHABLE: tests that leave them stock still run; a test that needs
+ * them writes nothing. */
+#define N_AV (N_COMMON + N_SYSBLK)
+#define I_MPR N_AV
+#define I_KDM (N_AV + N_MPR)
+#define NR_mprotect 125
+#define NR_cacheflush 0xf0002
+#define PROT_RX 5
+#define PROT_RWX 7
+#define MOD_LO 0x5F000000u                  /* module_alloc's range (vmlinux __vmalloc_node_range arguments) */
+#define MOD_HI 0x60000000u
+static u32 mpr_base;                        /* libmpr.so's text here; 0 = not found or not the 4.04 file */
+static u32 kdm_bss;                         /* dmm.ko's .bss; 0 = not found or the page table is not where expected */
+
+static u32 lew(const u8 *p) { return p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+static int hexdig(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    c = (char)(c | 0x20);
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+static u32 hexnum(const char *s, u32 n, int *ok)
+{
+    u32 v = 0;
+    for (u32 i = 0; i < n; i++) {
+        int d = hexdig(s[i]);
+        if (d < 0) { *ok = 0; return 0; }
+        v = v << 4 | (u32)d;
+    }
+    return v;
+}
+
+static void mpr_find(void)
+{
+    static char line[256];
+    u32 ll = 0, s = 0, e = 0;
+    const u32 pl = sizeof MPR_PATH - 1;
+    ps("== libmpr\n");
+    int fd = sys_open("/proc/self/maps", O_RDONLY, 0);
+    if (fd < 0) { ps("libmpr: /proc/self/maps NOT READ\n"); return; }
+    for (;;) {
+        long n = sys_read(fd, page, sizeof page);
+        if (n <= 0) break;
+        for (long k = 0; k < n; k++) {
+            char c = (char)page[k];
+            if (c != '\n') { if (ll < sizeof line - 1) line[ll++] = c; continue; }
+            /* "0744e000-08018000 r-xp 00000000 fc:0f 26739      /usr/lib/libmpr.so" */
+            if (!s && ll > 32 + pl && line[8] == '-' && same((const u8 *)line + 17, (const u8 *)" r-xp 00000000 ", 15) &&
+                line[ll - pl - 1] == ' ' && same((const u8 *)line + ll - pl, (const u8 *)MPR_PATH, pl)) {
+                int ok = 1;
+                u32 a = hexnum(line, 8, &ok), b = hexnum(line + 9, 8, &ok);
+                if (ok && b > a) { s = a; e = b; }
+            }
+            ll = 0;
+        }
+    }
+    sys_close(fd);
+    if (!s) { ps("libmpr: NOT MAPPED in this process\n"); return; }
+    ps("libmpr text "); px(s); ps(" - "); px(e);
+    if (e - s != MPR_TEXT_LEN) { ps("  SIZE DIFFERS from the 4.04 file\n"); return; }
+    nl();
+    int ok = 1;
+    for (int i = 0; i < N_MPR_IDENT; i++) {
+        struct sha h;
+        u8 d[32];
+        u32 va = MPR_IDENT[i].va, len = MPR_IDENT[i].len;
+        memcpy(page, (const void *)(unsigned long)(s + va), len);
+        /* the sites' own bytes count as stock here: a test may have changed them (their state is checked as blocks) */
+        for (int j = 0; j < N_MPR; j++)
+            for (u32 k = 0; k < BLK_MPR[j].len; k++)
+                if (BLK_MPR[j].va + k >= va && BLK_MPR[j].va + k < va + len) page[BLK_MPR[j].va + k - va] = BLK_MPR[j].stock[k];
+        sha_init(&h); sha_add(&h, page, len); sha_end(&h, d);
+        ps("range "); ps(MPR_IDENT[i].name); ps(" va "); px(s + va); ps(" sha256 "); pbytes(d, 32);
+        if (same(d, MPR_IDENT[i].sha, 32)) ps("  SAME as the 4.04 file\n"); else { ps("  DIFFERS from the 4.04 file\n"); ok = 0; }
+    }
+    if (ok) mpr_base = s;
+    ps(ok ? "libmpr: the 4.04 file, reachable\n" : "libmpr: NOT the 4.04 file\n");
+}
+
+/* VA -> physical address through the kernel's tables (2-level, 4 KB small pages), read-only */
+static int kmem_phys(u32 va, u32 *phys)
+{
+    u8 b[4];
+    if (!mem_rd(PGD_PHYS + (va >> 20) * 4, b, 4)) return 0;
+    u32 l1 = lew(b);
+    if ((l1 & 3) != 1) return 0;                                    /* a second-level (coarse) table */
+    if (!mem_rd((l1 & 0xfffffc00u) + ((va >> 12) & 0xff) * 4, b, 4)) return 0;
+    u32 l2 = lew(b);
+    if (!(l2 & 2)) return 0;                                        /* a small page */
+    *phys = (l2 & 0xfffff000u) | (va & 0xfffu);
+    return 1;
+}
+
+static int kdm_rd(u32 va, u8 *b, u32 n)
+{
+    while (n) {
+        u32 ph, k = 0x1000 - (va & 0xfff);
+        if (k > n) k = n;
+        if (!kmem_phys(va, &ph) || !mem_rd(ph, b, k)) return 0;
+        va += k; b += k; n -= k;
+    }
+    return 1;
+}
+
+static void kdm_find(void)
+{
+    char t[24];
+    u8 b[4];
+    ps("== dmm\n");
+    int fd = sys_open(KDM_BSS_PATH, O_RDONLY, 0);
+    if (fd < 0) { ps("dmm: "); ps(KDM_BSS_PATH); ps(" NOT READ\n"); return; }
+    long n = sys_read(fd, t, sizeof t);
+    sys_close(fd);
+    int ok = n >= 10 && t[0] == '0' && t[1] == 'x';
+    u32 v = ok ? hexnum(t + 2, 8, &ok) : 0;
+    if (!ok) { ps("dmm: .bss address NOT UNDERSTOOD\n"); return; }
+    ps("dmm .bss va "); px(v);
+    if (v < MOD_LO || v >= MOD_HI) { ps("  OUTSIDE the module area\n"); return; }
+    if (!mem_rd(PGD_PHYS + (LINEAR_VA >> 20) * 4, b, 4)) { ps("  page table NOT READ\n"); return; }
+    ps(" page table "); px(PGD_PHYS); ps(" linear-map entry "); px(lew(b));
+    if ((lew(b) & 0xfff00003u) != 2) { ps("  NOT AS EXPECTED\n"); return; }
+    for (int i = 0; i < N_KDM; i++) {
+        u32 ph;
+        ps(i ? ", " : "  as expected; records ");
+        ps(BLK_KDM[i].name); ps(" at ");
+        if (kmem_phys(v + BLK_KDM[i].va, &ph)) px(ph); else ps("NOT MAPPED");
+    }
+    nl();
+    kdm_bss = v;
+}
+
 /* v3: six blocks. Three are the same in every camera (register list, two front-end records); three hold the
  * camera-core timing pair of the 4K full-frame drive and sit in the slot of the camera's TV system (59.94: slot 28,
  * 50: slot 27). Until the system is known only the first three are read and nothing can be written. */
-#define N_BLOCKS (N_COMMON + N_SYSBLK)
+#define N_BLOCKS (N_COMMON + N_SYSBLK + N_MPR + N_KDM)
 static const struct block *B[N_BLOCKS];
 static int n_blk;
 static int tv_sys = -1;
@@ -472,12 +631,13 @@ static u8 tgt_pool[N_STEPS][POOL_STEP];
 #define CUR(i) (cur_pool + boff[i])
 #define TGT(n, i) (tgt_pool[n] + boff[i])
 static u32 eq[N_BLOCKS];                /* bit 0: every byte is the stock byte; bit n: every byte is test n's byte */
-#if N_STEPS != 21
-#error "the state names below are for twenty-one tests (eq[] has one bit for stock and one per test: thirty-two)"
+#if N_STEPS != 27
+#error "the state names below are for twenty-seven tests (eq[] has one bit for stock and one per test: thirty-two)"
 #endif
-enum { ST_STOCK, ST_T1, ST_MIXED = ST_T1 + N_STEPS, ST_OTHER, ST_UNREAD };
+enum { ST_STOCK, ST_T1, ST_MIXED = ST_T1 + N_STEPS, ST_OTHER, ST_UNREAD, ST_ABSENT };
 static const char *const STATE_NAME[] = {"STOCK", "TEST1", "TEST2", "TEST3", "TEST4", "TEST5", "TEST6", "TEST7", "TEST8", "TEST9", "TEST10", "TEST11", "TEST12", "TEST13", "TEST14", "TEST15", "TEST16", "TEST17", "TEST18", "TEST19", "TEST20", "TEST21",
-                                         "MIXED", "OTHER", "NOT READ"};
+                                         "TEST22", "TEST23", "TEST24", "TEST25", "TEST26", "TEST27",
+                                         "MIXED", "OTHER", "NOT READ", "NOT REACHABLE"};
 
 static void take_block(int i, const struct block *b)
 {
@@ -510,6 +670,8 @@ static void pick_system(void)
     if (tv_sys < 0) { ps("  tv system NOT RECOGNISED\n"); return; }
     ps(tv_sys == 0 ? "  tv system 59.94 (slot 28)\n" : "  tv system 50 (slot 27)\n");
     for (int i = 0; i < N_SYSBLK; i++) take_block(N_COMMON + i, &BLK_SYS[tv_sys][i]);
+    for (int i = 0; i < N_MPR; i++) take_block(I_MPR + i, &BLK_MPR[i]);
+    for (int i = 0; i < N_KDM; i++) take_block(I_KDM + i, &BLK_KDM[i]);
     n_blk = N_BLOCKS;
 }
 
@@ -552,14 +714,68 @@ static int block_state(int i)
     return st;
 }
 
+/* v17: block i's bytes wherever they live: av-cam (/dev/mem), libmpr.so (this process), dmm.ko (page walk) */
+static int blk_rd(int i, u32 off, u8 *b, u32 n)
+{
+    if (i >= I_KDM) return kdm_bss && kdm_rd(kdm_bss + B[i]->va + off, b, n);
+    if (i >= I_MPR) {
+        if (!mpr_base) return 0;
+        memcpy(b, (const void *)(unsigned long)(mpr_base + B[i]->va + off), n);
+        return 1;
+    }
+    return mem_rd(B[i]->va - PHYS_DELTA + off, b, n);
+}
+
+#if WRITES && !GUARD_ONLY
+static int blk_wr(int i, u32 off, const u8 *b, u32 n)
+{
+    if (i >= I_KDM) {
+        u32 va = kdm_bss + B[i]->va + off;
+        if (!kdm_bss) return 0;
+        while (n) {
+            u32 ph, k = 0x1000 - (va & 0xfff);
+            if (k > n) k = n;
+            if (!kmem_phys(va, &ph) || !mem_wr(ph, b, k)) return 0;
+            va += k; b += k; n -= k;
+        }
+        return 1;
+    }
+    if (i >= I_MPR) {
+        if (!mpr_base) return 0;
+        u32 a = mpr_base + B[i]->va + off, p0 = a & ~0xfffu, p1 = (a + n + 0xfffu) & ~0xfffu;
+        if (sc3(NR_mprotect, p0, p1 - p0, PROT_RWX) != 0) return 0;
+        volatile u8 *d = (volatile u8 *)(unsigned long)a;
+        for (u32 k = 0; k < n; k++) d[k] = b[k];
+        long r = sc3(NR_mprotect, p0, p1 - p0, PROT_RX);
+        sc3(NR_cacheflush, a, a + n, 0);
+        return r == 0;
+    }
+    return mem_wr(B[i]->va - PHYS_DELTA + off, b, n);
+}
+#endif
+
+/* a block that cannot be reached counts as holding the bytes of stock and of every test that leaves it stock */
+static u32 absent_eq(int i)
+{
+    u32 m = 1;
+    for (int n = 0; n < N_STEPS; n++) if (same(TGT(n, i), B[i]->stock, B[i]->len)) m |= 2u << n;
+    return m;
+}
+
 static int read_blocks(int st[N_BLOCKS])
 {
     int ok = 1;
     ps("== blocks\n");
     for (int i = 0; i < N_BLOCKS; i++) { st[i] = ST_UNREAD; eq[i] = 0; }
     for (int i = 0; i < n_blk; i++) {
-        if (!mem_rd(B[i]->va - PHYS_DELTA, CUR(i), B[i]->len)) {
-            ps("block "); ps(B[i]->name); ps("  READ FAILED\n");
+        if (!blk_rd(i, 0, CUR(i), B[i]->len)) {
+            ps("block "); ps(B[i]->name);
+            if (i >= N_AV) {                /* libmpr / dmm: tests that leave it stock can still run */
+                st[i] = ST_ABSENT; eq[i] = absent_eq(i);
+                ps("  NOT REACHABLE\n");
+                continue;
+            }
+            ps("  READ FAILED\n");
             ok = 0; continue;
         }
         st[i] = block_state(i);
@@ -732,8 +948,10 @@ static void undo(void)
     for (int r = n_done - 1; r >= 0; r--) {
         struct run *w = &done_runs[r];
         u8 back[64];
-        if (!mem_wr(B[w->blk]->va - PHYS_DELTA + w->off, CUR(w->blk) + w->off, w->len) ||
-            !mem_rd(B[w->blk]->va - PHYS_DELTA + w->off, back, w->len) || !same(back, CUR(w->blk) + w->off, w->len))
+        /* v17: still as before (the write was refused before it changed anything): nothing to put back */
+        if (blk_rd(w->blk, w->off, back, w->len) && same(back, CUR(w->blk) + w->off, w->len)) continue;
+        if (!blk_wr(w->blk, w->off, CUR(w->blk) + w->off, w->len) ||
+            !blk_rd(w->blk, w->off, back, w->len) || !same(back, CUR(w->blk) + w->off, w->len))
             bad = 1;
     }
     ps(bad ? "!! UNDO INCOMPLETE: battery out for ten seconds now\n" : "everything written was put back\n");
@@ -759,6 +977,12 @@ static void write_level(int idok, const int st[N_BLOCKS])
     /* every byte must already be the stock byte or this level's target byte (put back: or any test's byte) */
     for (int i = 0; i < N_BLOCKS; i++) {
         if (st[i] == ST_UNREAD) { ps("NOT DONE: a block could not be read; nothing is written\n"); return; }
+        if (st[i] == ST_ABSENT) {
+            if (same(target(i), B[i]->stock, B[i]->len)) continue;
+            ps("NOT DONE: this test changes block "); ps(B[i]->name);
+            ps(i >= I_KDM ? " of dmm.ko" : " of libmpr.so"); ps(", which cannot be reached here; nothing is written\n");
+            return;
+        }
         const u8 *t = target(i);
         for (u32 k = 0; k < B[i]->len; k++) {
             u8 c = CUR(i)[k];
@@ -776,6 +1000,7 @@ static void write_level(int idok, const int st[N_BLOCKS])
         }
     }
     for (int i = 0; i < N_BLOCKS; i++) {
+        if (st[i] == ST_ABSENT) continue;
         const u8 *t = target(i);
         u32 k = 0;
         while (k < B[i]->len) {
@@ -785,9 +1010,9 @@ static void write_level(int idok, const int st[N_BLOCKS])
             u8 back[64];
             u32 n = k - s;
             if (n_done >= (int)(sizeof done_runs / sizeof done_runs[0])) { ps("NOT DONE: too many runs\n"); undo(); return; }
-            int okw = mem_wr(B[i]->va - PHYS_DELTA + s, t + s, n);
+            int okw = blk_wr(i, s, t + s, n);
             done_runs[n_done].blk = i; done_runs[n_done].off = s; done_runs[n_done].len = n; n_done++;
-            if (!okw || !mem_rd(B[i]->va - PHYS_DELTA + s, back, n) || !same(back, t + s, n)) {
+            if (!okw || !blk_rd(i, s, back, n) || !same(back, t + s, n)) {
                 ps("NOT DONE: write or read-back at "); px(B[i]->va + s); ps(" failed; putting back\n");
                 undo();
                 return;
@@ -862,6 +1087,18 @@ static const char *const LEVEL_NAME =
     "test20";
 #elif LEVEL == 60
     "test21";
+#elif LEVEL == 61
+    "test22";
+#elif LEVEL == 62
+    "test23";
+#elif LEVEL == 63
+    "test24";
+#elif LEVEL == 64
+    "test25";
+#elif LEVEL == 65
+    "test26";
+#elif LEVEL == 66
+    "test27";
 #elif LEVEL == 41
     "norestart";
 #elif LEVEL == 42
@@ -884,6 +1121,7 @@ __attribute__((constructor, used)) static void m3og_main(void)
     if (out_fd < 0) return;
 
     ps("m3og "); ps(VERSION); ps(" level "); ps(LEVEL_NAME); ps(" for ILCE-7M3 4.04"); nl();
+    ps("build "); ps(PB_BUILD); nl();                   /* the design's build id: the kit's runner checks it */
     ps("euid "); px((u32)sc3(NR_geteuid32, 0, 0, 0)); ps(" pid "); px((u32)sc3(NR_getpid, 0, 0, 0)); nl();
     dump_file("/proc/cmdline");
     dump_file("/proc/version");
@@ -900,6 +1138,12 @@ __attribute__((constructor, used)) static void m3og_main(void)
     dump_file("/proc/self/maps");
     dump_dir("/sys/module/liro/parameters", 1);
     dump_dir("/sys/module/dmm/parameters", 1);
+    /* v17: where dmm.ko's data is, and its own status files (the allocation rule, the units and extents in use) */
+    dump_file("/sys/module/dmm/sections/.bss");
+    dump_file("/proc/udm/dmm_info");
+    dump_file("/proc/udm/dmm_rule");
+    dump_file("/proc/udm/dmm_units");
+    dump_file("/proc/udm/dmm_extents");
     dump_dir("/tmp_network", 0);
     dump_dir("/tmp/jiritsu", 0);
 #endif
@@ -914,7 +1158,7 @@ __attribute__((constructor, used)) static void m3og_main(void)
         int idok = identity(&loc);
         /* v2: the blocks are read (and the dump copies its ranges) once the location is confirmed, so a code-range
          * mismatch still shows what the tables hold; writes still need the full identity */
-        if (loc) { pick_system(); read_blocks(st); }
+        if (loc) { mpr_find(); kdm_find(); pick_system(); read_blocks(st); }
         else for (int i = 0; i < N_BLOCKS; i++) st[i] = ST_UNREAD;
         verdict(idok, st);
         if (loc) guard_show();
@@ -929,7 +1173,7 @@ __attribute__((constructor, used)) static void m3og_main(void)
 #else
         if (loc) {
             for (int i = 0; i < N_DUMP; i++) dump_range(DUMP[i].name, DUMP[i].va, DUMP[i].len);
-            for (int i = 0; i < n_blk; i++) dump_range(B[i]->name, B[i]->va, B[i]->len);
+            for (int i = 0; i < n_blk && i < N_AV; i++) dump_range(B[i]->name, B[i]->va, B[i]->len);
             for (int i = 0; i < n_live; i++) dump_range("image_page", live_pages[i], 0x1000);
         }
         dump_log("klog", KLOG_PHYS, KLOG_LEN, 0);

@@ -1,8 +1,8 @@
 {
- "kit": "m3kit2_v16",
+ "kit": "m3kit2_v17",
  "camera": "ILCE-7M3, firmware 4.04",
- "written": "2026-11-26, before any kit-2 contact with an A7 III (kit 1 v2 had confirmed 4.04 and the MOUNT -> file route, M3-F032); v2 revisions of Q2/Q4 after the v1 run, before any v2 run; v3 claims Q9-Q12 written 2026-11-26 after the v2 run and before any v3 run; v4 claims Q13-Q15 written 2026-11-27 after the v3 run and before any v4 run; v5 claims Q16-Q17 written 2026-11-27 after the v4 run and before any v5 run; v6 claim Q18 written 2026-11-27 after the v5 run and before any v6 run; Q19 written 2026-11-27 after a contributed analysis and before any v6 run; v7 claim Q20 written 2026-11-27 before any v7 run; v8 claim Q21 written 2026-11-27 before any v8 run; v9 claim Q22 written 2026-11-27 before any v9 run; v10 claims Q23 to Q26 written 2026-11-27 before any v10 run; v11 claims Q27 to Q29 written 2026-11-27 before any v11 run; v12 claims Q30 to Q32 written 2026-11-27 before any v12 run; v13 claims Q33 to Q35 written 2026-11-27 before any v13 run; v14 claims Q36 to Q38 written 2026-11-28 before any v14 run; v15 claims Q39 to Q41 written 2026-11-28 before any v15 run; v16 claims Q42 to Q46 written 2026-12-01 before any v16 run",
- "basis": "a7m3_map FINDINGS.md M3-F030..F078, PIPELINE.md, modding/OG_M3_V2.md, modding/CROP_OG_M3.md (static analysis and emulation of the 4.04 update; eighteen camera runs, sixteen clips measured, the camera's own log read six times)",
+ "written": "2026-11-26, before any kit-2 contact with an A7 III (kit 1 v2 had confirmed 4.04 and the MOUNT -> file route, M3-F032); v2 revisions of Q2/Q4 after the v1 run, before any v2 run; v3 claims Q9-Q12 written 2026-11-26 after the v2 run and before any v3 run; v4 claims Q13-Q15 written 2026-11-27 after the v3 run and before any v4 run; v5 claims Q16-Q17 written 2026-11-27 after the v4 run and before any v5 run; v6 claim Q18 written 2026-11-27 after the v5 run and before any v6 run; Q19 written 2026-11-27 after a contributed analysis and before any v6 run; v7 claim Q20 written 2026-11-27 before any v7 run; v8 claim Q21 written 2026-11-27 before any v8 run; v9 claim Q22 written 2026-11-27 before any v9 run; v10 claims Q23 to Q26 written 2026-11-27 before any v10 run; v11 claims Q27 to Q29 written 2026-11-27 before any v11 run; v12 claims Q30 to Q32 written 2026-11-27 before any v12 run; v13 claims Q33 to Q35 written 2026-11-27 before any v13 run; v14 claims Q36 to Q38 written 2026-11-28 before any v14 run; v15 claims Q39 to Q41 written 2026-11-28 before any v15 run; v16 claims Q42 to Q46 written 2026-12-01 before any v16 run; v17 claims Q47 to Q53 written 2026-12-07 before any v17 run (test 20 withdrawn: Q42 to Q44 are not tested by this kit)",
+ "basis": "a7m3_map FINDINGS.md M3-F030..F079, PIPELINE.md, modding/OG_M3_V2.md, modding/CROP_OG_M3.md, bionz_x_map BX-F001..F015 and evidence/s7 (static analysis and emulation of the 4.04 update, the camera core emulated register by register; eighteen camera runs, sixteen clips measured, the camera's own log read six times)",
  "predictions": [
   {
    "id": "Q1",
@@ -233,6 +233,41 @@
    "id": "Q46",
    "claim": "If test 21 runs: the picture shows more above and below than stock (the full 3:2 height squeezed into 16:9: everything looks 1.185 times too wide) and the bottom rows are not black. Medium-high (0.75) given that it runs.",
    "source": "M3-F078"
+  },
+  {
+   "id": "Q47",
+   "claim": "With test 22 the camera keeps a live, moving picture. Medium (0.5). Basis: the front end and sensor are test 20's, and the camera core's 672 record words now come from the register-level composite of the camera's own crop mode (every width at that mode's value, every height at full frame), with the composite's own checks empty; the gaps test 20 left there (BX-F004, BX-F013) are closed. Against: the mix still never ran on a camera; the crop mode is a 59.94p mode with a shorter line time. If it stalls, the status print and the log's \"Lost CAMOUT_V\" count say whether the front end or the camera core stopped.",
+   "source": "BX-F015"
+  },
+  {
+   "id": "Q48",
+   "claim": "If test 22 runs: the recorded file is 3840 x 2160 and the picture is narrower than stock (about 1.19x tighter side to side, the same top to bottom), so it looks stretched sideways by 1.185; stretched vertically by 1.185 it is a 3:2 picture. High (0.8) given that it runs.",
+   "source": "BX-F015"
+  },
+  {
+   "id": "Q49",
+   "claim": "With test 24 (= test 21's bytes) the camera keeps a live picture. Low (0.3), as Q45: the whole chain is raised by 624 lines, but the line period is 15 % (PAL 18 %) shorter than any stock mode needs.",
+   "source": "M3-F078"
+  },
+  {
+   "id": "Q50",
+   "claim": "If test 22 runs, test 23 records a file of 3456 x 2304 that plays at the right shape. Medium (0.5). Basis: every place in av-cam and libmpr.so that holds the 4K size (encoder tables, two immediates, the recorder's picture, track, sample-description sizes and its allow-list) is changed, and the Rc engine scales its 3912 x 2376 input down. Against: the writer of the encoder's start argument (input width, height, pitch) was not found; if it keeps 3840 the file may be 3456 x 2304 with a sheared or cut picture, or the encoder refuses to start (a recording error, the camera keeps running).",
+   "source": "BX-F015"
+  },
+  {
+   "id": "Q51",
+   "claim": "Test 25 behaves as test 23 on top of test 24: it records 3456 x 2304 only if test 24 shows a live picture. Medium (0.5) given that test 24 runs.",
+   "source": "BX-F015"
+  },
+  {
+   "id": "Q52",
+   "claim": "With test 26 the camera starts movie mode without a memory error and records 3840 x 2560. Low-medium (0.35). Basis: the post-scaler words emulate clean (40 halves per record move, none left over), five 3840 x 2560 frames fit the 48 MiB block and the memory manager's table says five. Against: whether the 4K movie mode needs all six recording frames at once is not known (the dump after a stock recording shows it in /proc/udm); the encoder start argument as in Q50; three changes that never ran together.",
+   "source": "BX-F015"
+  },
+  {
+   "id": "Q53",
+   "claim": "Test 27 records 3840 x 2560 only if test 24 shows a live picture and test 26 records. Low (0.25).",
+   "source": "BX-F015"
   }
  ],
  "v1_outcome": "first tester (macOS), 2026-11-26, dump/test1/test2 sessions M3K2_20261126T045229Z/045343Z/045448Z: Q1 held (SET_FILE2 status 0, library loaded and deleted, result read); Q2: /ramdsk does not exist in service mode, the result came from /tmp/jiritsu as designed; Q3 held (euid 0, /dev/mem opens); Q4 held for the address: LIRO header at 0x035C6000 and imager_code / fe_selector_code SAME, liro parameter adr = 0x635C6000; but the first 64 KB (image_start) differed, with a different hash in each run (live data), so the v1 identity check refused and test1/test2 wrote nothing; Q5-Q8 not reached. CPU: 4 x Cortex-A5 (part 0xc05), VFPv3-D16/VFPv4, no NEON.",

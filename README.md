@@ -1,6 +1,39 @@
 # A7 III open-gate test kits (firmware 4.04)
 
-## Kit 2 v16 (2026-12-01): the 1.185x crop and the full height
+## Kit 2 v17 (2026-12-07): six open-gate tests (test 20 withdrawn)
+
+**Test 20 is withdrawn.** It may already have run on a camera. After it was published, the camera core (the picture processor after the front end) was emulated register by register, and that found two places where test 20's values for it were wrong (`bionz_x_map` BX-F004, BX-F013). v17 has no library and no launcher for test 20. The helper keeps its level so that a dump still names its bytes.
+
+| | Squeezed into 3840 x 2160 | Recorded at 3456 x 2304 | Recorded at 3840 x 2560 |
+| --- | --- | --- | --- |
+| **1.185x crop** (16:9 sensor height, 3:2 width) | test 22 | test 23 | test 26 |
+| **Full frame** (4036 sensor rows) | test 24 | test 25 | test 27 |
+
+- **test 22: the crop, squeezed.** Test 20's sensor window, front end and timing. The camera core's two records (672 words each) come from a register-level composite of the camera's own crop mode: every width at that mode's value, every height at full frame. The composite is checked word by word in the camera-core emulator. The Rc engine's input is 3912 x 2376 in two strips of 2048.
+- **test 24: the full frame, squeezed.** Exactly v16's test 21 bytes. A dump after it says `READY (test 21 applied)`.
+- **tests 23 and 25: recorded at 3456 x 2304 (exact 3:2).** These change every place in the 4.04 program that holds the 4K recording size: 100 bytes of av-cam (the encoder's channel and AVC tables, rows 0 to 5 and 37 to 42, and two immediates) and 9 bytes of the recorder library `libmpr.so` (its picture and track sizes, the sample description's width check, and its size allow-list). `libmpr.so` is mapped in the very process the helper runs in. The helper finds it in `/proc/self/maps`, checks it against the 4.04 file (its ELF header and the four pages holding the sites), writes each site with `mprotect` (read-write-execute for that page, then back to read-execute) and flushes the instruction cache. The pages become the process's private copy, so this is RAM only.
+- **tests 26 and 27: recorded at 3840 x 2560.** Tests 22 and 24 plus:
+  - the camera core's post-scaler set to 2832 lines per strip, which is 61 words per record (the emulated pipeline moves all 40 size halves per record and leaves none behind);
+  - 50 bytes of output size;
+  - 4 bytes of `libmpr.so`;
+  - 18 bytes of the memory manager `dmm.ko`'s parsed frame table. Five 3840 x 2560 frames of 9.83 MB fit its 48 MiB block; six do not. So the table gets five, and the sixth unit's key ends the group. The camera core's own unit grows to 0xA9E000.
+
+  That table is in the kernel module's `.bss`. The helper reads the address from `/sys/module/dmm/sections/.bss`, then walks the kernel's own page table (read-only, through `/dev/mem`) after checking that the table is where it should be. It writes only bytes that still hold the 4.04 file's values. Because dmm.ko reads that table when a movie mode first opens, these two tests must run after a fresh power-up, in a stills mode, before movie.
+
+If `libmpr.so` or `dmm.ko` cannot be reached, their blocks read `NOT REACHABLE`. The tests that leave them stock still run, and the tests that need them write nothing.
+
+What is and is not established:
+
+- Every site was read in the 4.04 files. The helper was run in the camera emulator (564 checks): all six tests on both TV systems, put-back, every refusal, an unreachable or different `libmpr.so`, an unexpected kernel page table, a foreign table record, and failures part-way through (all rolled back).
+- **Not known:** where the encoder's start argument (input width, height and pitch) is written. The camera core's log prints it, so a dump after a recording shows it. Also not known: whether the 4K movie mode keeps all six recording frames at once. The dump now copies dmm.ko's own status files (`/proc/udm`) to tell.
+- The kernel page table's address (`0x104000`) is inferred from the kernel's layout, not read on a camera. If it is wrong, tests 26 and 27 refuse and write nothing.
+- Nothing in v17 has been run on a camera.
+
+**Tester steps: [K2_TEST.md](K2_TEST.md).**
+
+### Kit 2 v16 (2026-12-01): the 1.185x crop and the full height
+
+**Test 20 below is withdrawn in v17.**
 
 **v16, after the v15 run.** Tests 18 and 19 ran with a live, steady picture and none of the stall messages of the earlier tests: the link generator's window for the image generator was the cause of the freeze, and a taller frame runs when every frame and window of the front end's chain is raised. They add 92 rows (2.7 %), so the picture looks like stock; they were never an open-gate test.
 
@@ -406,6 +439,20 @@ Serial numbers are masked in the device listings.
 
 On the first tester's camera, the service-mode login and `READ_HASP` worked (kit 1 v1). The built-in PMHOME volume matches 4.04 (public USB file check). Kit 1 v2 confirmed 4.04 and the service file route. Kit 2 is the next step.
 
-## Licence and third-party code
+## Licence and credit
 
-`windows/tools/third_party/sony-pmca-re` holds the unmodified USB transport files of [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE), pinned by checksum (`PINNED.json`). The `CT1_usb_first_contact` scripts are the A7 IV / A7S III kits' guarded USB layer, copied unchanged (`PROVENANCE.json`). No Sony firmware file is included. Kit 1 carries only sizes and checksums. Kit 2's helper (`m3og_design.h`, and the twelve libraries built from it) carries the 4.04 contents of the three small tables it checks and changes: the sensor register list (5,496 bytes), two front-end records (1,344 bytes each) and two 8-byte timing rows, plus checksums of two code ranges and 16 pages.
+Copyright (C) 2026 Arcane Lantern — https://github.com/ArcaneLantern
+
+Licensed under the GNU General Public License, version 3 only (GPL-3.0-only), with additional terms under section 7. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+If you use this work, or anything taken from it (code, designs, patch sites and values, helper libraries, findings), including a port to another camera:
+
+- keep the copyright line and the link above, and the LICENSE and NOTICE files;
+- credit **Arcane Lantern** with a link to https://github.com/ArcaneLantern, in your source, your README and where your program shows its legal notices;
+- mark your changes, and don't present this work, or a work based on it, as your own original work or claim copyright in it.
+
+Contributors keep the copyright in their own contributions (see NOTICE): thank you to slicey64 (brennan) for the first macOS layer. Not affiliated with Sony. This kit comes with ABSOLUTELY NO WARRANTY; patching a camera is at your own risk.
+
+### Third-party code and what the kit carries
+
+`windows/tools/third_party/sony-pmca-re` holds the unmodified USB transport files of [Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE) by ma1co (MIT licence), pinned by checksum (`PINNED.json`). The `CT1_usb_first_contact` scripts are the A7 IV / A7S III kits' guarded USB layer, copied with only a licence header added (`PROVENANCE.json`). No Sony firmware file is included. Kit 1 carries only sizes and checksums. Kit 2's helper (`m3og_design.h`, and the libraries built from it) carries the 4.04 contents of the small tables and code bytes it checks and changes (the sensor register list, front-end and camera-core records, timing rows, encoder tables, and the few recorder-library and memory-manager bytes of tests 23 and 25 to 27), plus checksums of two code ranges and 16 pages.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern>
 """Run the built kit-2 helper libraries (32-bit ARM code) in Unicorn against a model camera, and check every level.
 
     python -I -B emu_m3og.py                 all scenarios against the real 4.04 av-cam.bin (a7m3_map/work/extracted)
@@ -8,6 +10,11 @@ kernel-log ring at 0x035A5000, an application-log ring at 0x03524FC0 and the two
 hold the camera core's lines (subsystem 3, areas 1 and 3, with the module's headers); the runtime drive table rows of the 4K
 full-frame drive filled in for one TV system (they are zero in the file); /dev/mem served by pread64/pwrite64; a small
 /proc and /sys; /tmp_network (RAM tmpfs) and /tmp/jiritsu.
+v17: the process the helper runs in (im.elf) has libmpr.so's text mapped read-execute at 0x0744e000 (run 14's
+/proc/self/maps); a write there faults unless the helper made the page writable with mprotect first, and every page must
+be read-execute again when it returns. dmm.ko's .bss sits at a vmalloc address given by /sys/module/dmm/sections/.bss;
+the kernel's first-level table at phys 0x104000 maps it through a second-level table onto scattered physical pages, and
+one of the two record blocks straddles a page boundary.
 The library is loaded as the dynamic linker would (PT_LOAD segments, R_ARM_RELATIVE relocations) and its DT_INIT_ARRAY
 entries are called. Every system call the library makes is handled here; any other one fails the run.
 """
@@ -19,7 +26,7 @@ import sys
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
-from unicorn import UC_ARCH_ARM, UC_HOOK_INTR, UC_MODE_ARM, Uc
+from unicorn import UC_ARCH_ARM, UC_HOOK_INTR, UC_MODE_ARM, UC_PROT_EXEC, UC_PROT_READ, UC_PROT_WRITE, Uc, UcError
 from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
                                UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP)
 
@@ -28,7 +35,13 @@ ROOT = HERE.parents[2]
 AVCAM = ROOT / 'work' / 'extracted' / 'a7m3_404' / '0700_part_image' / 'dev' / 'nflasha3' / 'av-cam.bin'
 KEMCO = ROOT / 'work' / 'extracted' / 'a7m3_404' / 'update' / '0800_appli' / 'setting' / 'kemco.txt'
 DESIGN = ROOT / 'modding' / 'designs' / 'og_m3_v2.json'
-LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'test20', 'test21', 'putback', 'norestart', 'nocheck', 'dfelog')}
+LIBMPR = ROOT / 'work' / 'extracted' / 'a7m3_404' / '0700_part_image' / 'dev' / 'nflasha15' / 'lib' / 'libmpr.so'
+DMMCFG = ROOT / 'work' / 'extracted' / 'a7m3_404' / 'update' / '0800_appli' / 'setting' / 'DmmConfig.bin'
+MPR_BASE, MPR_TEXT = 0x0744E000, 0xBCA000
+KDM_BSS = 0x5F2A16C0                    # not page aligned: record block dmm_u3f1 (.bss + 0x13c908, 0x78 bytes) crosses a page
+PGD, L2_PAGE = 0x00104000, 0x00300000   # first-level table; a page holding the second-level table (hardware half at +0x800)
+DMM_PAGES = (0x00500000, 0x00403000)    # where the two .bss pages that hold the records sit (not adjacent)
+LIBS = {n: HERE / ('libJit_m3og_%s.so' % n) for n in ('dump', 'test1', 'test2', 'test3', 'test4', 'test5', 'test6', 'test7', 'test8', 'test9', 'test10', 'test11', 'test12', 'test13', 'test14', 'test15', 'test16', 'test17', 'test18', 'test19', 'test20', 'test21', 'test22', 'test23', 'test24', 'test25', 'test26', 'test27', 'putback', 'norestart', 'nocheck', 'dfelog')}
 
 BASE, STACK, STACK_SZ, RET = 0x10000000, 0x7E000000, 0x100000, 0x7F000000
 AV_PHYS, AV_END, KLOG_PHYS, KLOG_LEN = 0x035C6000, 0x048C6000, 0x035A5000, 0x20000
@@ -40,7 +53,7 @@ EEXIST, ENOENT, EBADF, EFAULT, ENOTDIR = 17, 2, 9, 14, 20
 class Camera:
     """The model camera's memory and files."""
 
-    def __init__(self, tmpfs=True, devmem=True, system='59.94'):
+    def __init__(self, tmpfs=True, devmem=True, system='59.94', mpr=True, dmm=True):
         img = AVCAM.read_bytes()
         self.mem = bytearray(AV_PHYS - MEM_BASE) + bytearray(img) + bytearray(AV_END - AV_PHYS - len(img))
         self.mem_base = MEM_BASE
@@ -95,14 +108,84 @@ class Camera:
         self.created = {}
         self.fail_write_at = None
         self.writes = []
+        # v17: libmpr.so's text in the helper's process, and the maps file that says where it is (long enough that the
+        # helper reads it in several pieces; the libmpr line crosses a 4 KB boundary)
+        self.mpr = bytearray(mpr_stock()) if mpr else None
+        maps = b'00008000-0000d000 r-xp 00000000 fc:0f 12298      /usr/bin/im.elf\n'
+        maps += b'04753000-0478c000 r-xp 00000000 fc:0f 26715      /usr/lib/libmprctrl.so\n'
+        k = 0
+        while len(maps) < 4096 - 30:
+            maps += b'%08x-%08x rw-p 00000000 00:00 0 \n' % (0x05000000 + 0x1000 * k, 0x05001000 + 0x1000 * k)
+            k += 1
+        if mpr:
+            maps += (b'0744e000-08018000 r-xp 00000000 fc:0f 26739      /usr/lib/libmpr.so\n'
+                     b'08018000-0801f000 ---p 00bca000 fc:0f 26739      /usr/lib/libmpr.so\n'
+                     b'0801f000-08046000 rw-p 00bc9000 fc:0f 26739      /usr/lib/libmpr.so\n')
+        maps += b'08b07000-08b08000 r-xp 00000000 fc:0f 26796      /usr/lib/libmprdummy.so\n'
+        maps += b'12077000-12082000 r-xp 00004000 fc:06 57         /tmp/jiritsu/libJit.so\n'
+        self.files['/proc/self/maps'] = maps
+        self.mprotects, self.flushes, self.fail_mprotect = [], [], False
+        # dmm.ko: its status files, its .bss address, and the kernel page table that maps the .bss pages
+        self.files['/proc/udm/dmm_rule'] = b'rule 0 (simulated)\n'
+        self.files['/proc/udm/dmm_units'] = b'id 0x2d9 key 0x3f1 open 0 (simulated)\n'
+        self.extra = {}
+        if dmm:
+            self.files['/sys/module/dmm/sections/.bss'] = b'0x%08x\n' % KDM_BSS
+            pgd = bytearray(0x4000)
+            struct.pack_into('<I', pgd, (0x60000000 >> 20) * 4, 0x0000041E)           # the linear map: a section, phys 0
+            l2 = bytearray(0x1000)
+            va0 = KDM_BSS + 0x13C480
+            assert (va0 >> 20) == ((KDM_BSS + 0x13C980) >> 20)
+            struct.pack_into('<I', pgd, (va0 >> 20) * 4, (L2_PAGE + 0x800) | 0x11)      # coarse table (domain bits set)
+            pages = sorted({(KDM_BSS + 0x13C480) & ~0xFFF, (KDM_BSS + 0x13C980) & ~0xFFF})
+            assert len(pages) == 2
+            for va, ph in zip(pages, DMM_PAGES):
+                struct.pack_into('<I', l2, 0x800 + ((va >> 12) & 0xFF) * 4, ph | 0x33)  # small page
+            self.extra = {PGD: pgd, L2_PAGE: l2, DMM_PAGES[0]: bytearray(0x1000), DMM_PAGES[1]: bytearray(0x1000)}
+            self.kdm_pages = dict(zip(pages, DMM_PAGES))
+            for off, data in dmm_records():
+                self.kva_write(KDM_BSS + off, data)
+
+    def kva_write(self, va, data):
+        for k, b in enumerate(data):
+            v = va + k
+            self.extra[self.kdm_pages[v & ~0xFFF]][v & 0xFFF] = b
+
+    def kva_read(self, va, n):
+        return bytes(self.extra[self.kdm_pages[(va + k) & ~0xFFF]][(va + k) & 0xFFF] for k in range(n))
+
+    def mpr_diff(self):
+        """{offset: byte} where libmpr's text in the process differs from the 4.04 file (compared page by page)"""
+        if self.mpr is None:
+            return None
+        ms, out = mpr_stock(), {}
+        for p in range(0, MPR_TEXT, 0x1000):
+            if self.mpr[p:p + 0x1000] != ms[p:p + 0x1000]:
+                out.update({p + k: self.mpr[p + k] for k in range(0x1000) if self.mpr[p + k] != ms[p + k]})
+        return out
+
+    def snapshot(self):
+        return (bytes(self.mem), self.mpr_diff(), {k: bytes(v) for k, v in self.extra.items()})
+
+    def untouched(self):
+        return not self.writes and not self.mprotects
 
     def rd(self, phys, n):
+        for base, b in self.extra.items():
+            if base <= phys and phys + n <= base + len(b):
+                return bytes(b[phys - base:phys - base + n])
         o = phys - self.mem_base
         if o < 0 or o + n > len(self.mem):
             return None
         return bytes(self.mem[o:o + n])
 
     def wr(self, phys, data):
+        for base, b in self.extra.items():
+            if base <= phys and phys + len(data) <= base + len(b):
+                if base in (PGD, L2_PAGE):
+                    raise AssertionError('writes the kernel page table')
+                b[phys - base:phys - base + len(data)] = data
+                return True
         o = phys - self.mem_base
         if o < 0 or o + len(data) > len(self.mem):
             return False
@@ -141,6 +224,9 @@ class Run:
         self.uc.mem_map(STACK - STACK_SZ, STACK_SZ + 0x1000)
         self.uc.mem_map(RET, 0x1000)
         self.uc.mem_map(0x6F000000, 0x10000)                          # scratch for the model's own strings
+        if cam.mpr is not None:                                        # v17: libmpr.so's text, read-execute
+            self.uc.mem_map(MPR_BASE, MPR_TEXT, UC_PROT_READ | UC_PROT_EXEC)
+            self.uc.mem_write(MPR_BASE, bytes(cam.mpr))
         self.uc.hook_add(UC_HOOK_INTR, self.svc)
 
     def cstr(self, a):
@@ -253,6 +339,19 @@ class Run:
             self.uc.mem_write(a[1], out[:a[2]])
             self.fds[a[0]] = ('dir', f[1], True)
             return len(out)
+        if n == 125:                                                  # v17: mprotect, libmpr.so's text only, page aligned
+            if not (MPR_BASE <= a[0] and a[0] + a[1] <= MPR_BASE + MPR_TEXT and a[0] % 0x1000 == 0 and a[1] % 0x1000 == 0 and a[1] and a[2] in (5, 7)):
+                raise AssertionError('mprotect %#x %#x %d' % (a[0], a[1], a[2]))
+            if cam.fail_mprotect:
+                return -13
+            self.uc.mem_protect(a[0], a[1], UC_PROT_READ | UC_PROT_EXEC | (UC_PROT_WRITE if a[2] == 7 else 0))
+            cam.mprotects.append((a[0], a[1], a[2]))
+            return 0
+        if n == 0xF0002:                                              # v17: cacheflush (ARM private call), libmpr.so only
+            if not (MPR_BASE <= a[0] < a[1] <= MPR_BASE + MPR_TEXT):
+                raise AssertionError('cacheflush %#x %#x' % (a[0], a[1]))
+            cam.flushes.append((a[0], a[1]))
+            return 0
         if n == 201:
             return 0                                                  # geteuid32: root
         if n == 20:
@@ -265,11 +364,21 @@ class Run:
         for fn in self.init:
             self.uc.reg_write(UC_ARM_REG_SP, STACK - 0x100)
             self.uc.reg_write(UC_ARM_REG_LR, RET)
-            self.uc.emu_start(fn, RET, count=200_000_000)
+            try:
+                self.uc.emu_start(fn, RET, count=200_000_000)
+            except UcError as exc:
+                self.bad = 'fault %s at pc %#x' % (exc, self.uc.reg_read(UC_ARM_REG_PC))
             if self.bad:
                 break
             if self.uc.reg_read(UC_ARM_REG_PC) != RET:
                 self.bad = 'did not return (pc %#x)' % self.uc.reg_read(UC_ARM_REG_PC)
+        if self.cam.mpr is not None:
+            # v17: libmpr's pages back in the camera; none may be left writable
+            for a0, ln, _p in self.cam.mprotects:
+                self.cam.mpr[a0 - MPR_BASE:a0 - MPR_BASE + ln] = self.uc.mem_read(a0, ln)
+            for b, en, perms in self.uc.mem_regions():
+                if MPR_BASE <= b < MPR_BASE + MPR_TEXT and perms != UC_PROT_READ | UC_PROT_EXEC and not self.bad:
+                    self.bad = 'libmpr page %#x left with perms %d' % (b, perms)
         return self
 
 
@@ -294,7 +403,8 @@ def main():
         return [(P(0x646F0320), 5496), (P(0x63E0D798), 0x540), (P(0x63E12B98), 0x540),
                 (P(t['rom_pair_va']), 8), (P(t['runtime_pair_va']), 8), (P(t['derived_byte_va']), 1),
                 (P(t['size_rom_va']), 4), (P(t['size_rt_va']), 4), (P(t['readout_rt_va']) + 4, 2), (P(t['readout_rt_va']) + 0xE, 2)] + \
-               [(P(b['va']), b['len']) for b in fe['blocks']] + [(P(fe['system_blocks'][system]['va']), fe['system_blocks'][system]['len'])]
+               [(P(b['va']), b['len']) for b in fe['blocks']] + [(P(fe['system_blocks'][system]['va']), fe['system_blocks'][system]['len'])] + \
+               [(P(b['va']), b['len']) for b in design['v17']['output_blocks']]
 
     def front_end_ok(mem, name, system):
         # every change of the step holds its new value; a step without front-end changes leaves those blocks stock
@@ -345,17 +455,29 @@ def main():
     cam = Camera()
     r, t = run('dump', cam)
     check(not r.bad, 'dump: runs to the end (%s)' % (r.bad or 'ok'))
-    check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 and t.count('  matches 4.04') == 16,
+    build = design.get('build_id', '')
+    check(len(build) == 32 and t.split('\n')[1] == 'build ' + build,
+          'dump: the second line is the design\'s build id (build %s)' % build)
+    check(all(build.encode() in p.read_bytes() for p in LIBS.values()),
+          'all %d libraries carry the design\'s build id' % len(LIBS))
+    check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 + 5 and t.count('  matches 4.04') == 16,
           'dump: LIRO header + 2 code ranges SAME, 16 image pages reported, verdict READY (stock)')
-    check(N_BLK == 28 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK, 'dump: TV system 59.94 found, %d blocks STOCK' % N_BLK)
-    check(not cam.writes and diff(cam.mem) == [], 'dump: memory untouched, no pwrite')
+    check(N_BLK == 34 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK + 6,
+          'dump: TV system 59.94 found, %d av-cam blocks and the 6 libmpr / dmm blocks STOCK' % N_BLK)
+    check(cam.untouched() and diff(cam.mem) == [], 'dump: memory untouched, no pwrite, no mprotect')
+    check('libmpr text 0x0744e000 - 0x08018000' in t and t.count('SAME as the 4.04 file') == 3 + 5 and 'libmpr: the 4.04 file, reachable' in t
+          and ('dmm .bss va 0x%08x page table 0x00104000 linear-map entry 0x0000041e  as expected; records dmm_u3ef at 0x%08x, dmm_u3f1 at 0x%08x'
+               % (KDM_BSS, DMM_PAGES[0] | ((KDM_BSS + 0x13C480) & 0xFFF), DMM_PAGES[0] | ((KDM_BSS + 0x13C908) & 0xFFF))) in t
+          and 'rule 0 (simulated)' in t and 'id 0x2d9 key 0x3f1 open 0 (simulated)' in t,
+          'dump (v17): libmpr found in /proc/self/maps (read in pieces), its 5 identity ranges SAME; dmm.ko .bss found, page table checked, '
+          'both record blocks translated; /proc/udm copied')
     check('0123456789abcdef' not in t and 'not copied by m3og' in t, 'dump: the cpuinfo Serial line is not copied')
     check('12:34:56:ab:cd:ef' not in t and 'xx:xx:xx:xx:xx:xx' in t and 'liro: resume (WBI)' in t, 'dump: kernel log copied as text, MAC address blanked')
     check('== alog' not in t and 'S-Ele Refresh!' not in t, 'dump: the kernel\'s application log (always empty on a camera) is no longer copied')
     check('== dir /sys/module/liro/parameters' in t and '= 0x035c6000' in t, 'dump: liro parameters listed with values')
     first = t[t.index('== camlog_first phys'):t.index('camlog area camlog_last')] if '== camlog_first phys' in t else ''
     last = t[t.index('== camlog_last phys'):t.index('== done')] if '== camlog_last phys' in t else ''
-    check(t.count('  as expected') == 3 and t.count('  as expected, written up to 0x') == 2 and '..' not in last.split('== end')[0] and '[DrvSgc0Start]mode4,syncMode0,H525,V2860,VdNum1' in first and 'HVcyc: D0 20c0b2c T0 3430d6c' in first
+    check(t.count('  as expected') == 3 + 1 and t.count('  as expected, written up to 0x') == 2 and '..' not in last.split('== end')[0] and '[DrvSgc0Start]mode4,syncMode0,H525,V2860,VdNum1' in first and 'HVcyc: D0 20c0b2c T0 3430d6c' in first
           and 'Lost CAMOUT_V now[9524 9524]' in last and '11:22:33:44:55:66' not in t and 'lens xx:xx:xx:xx:xx:xx ok' in last,
           'dump: both areas of the camera core\'s log found by their headers and copied as text, MAC address blanked')
     check('DFELOG flag byte 0x00  front-end status print off' in t and '== mem dfe_flags' in t and '== mem dfe_img0' in t and '== mem dfe_trs_ntsc' in t,
@@ -890,6 +1012,198 @@ def main():
     cam = Camera(devmem=False)
     r, t = run('test1', cam)
     check('no /dev/mem' in t and not cam.writes, 'no /dev/mem: NOT READY, nothing written')
+    # 10b. v17: tests 22 to 27 (bionz_x_map NEXT_TESTS_PLAN.md). Test 20 stays as it was (withdrawn, no launcher).
+    #   22 crop -> 3840 x 2160, 23 crop -> 3456 x 2304, 24 full frame -> 3840 x 2160 (= test 21's bytes),
+    #   25 full frame -> 3456 x 2304, 26 crop -> 3840 x 2560, 27 full frame -> 3840 x 2560.
+    V17 = design['v17']
+    OUTB = [(P(b['va']), int(b['len'])) for b in V17['output_blocks']]
+    in_out = lambda o: any(p <= o < p + n for p, n in OUTB)   # noqa: E731
+    REC = [(P(0x63E0D798), 0x540), (P(0x63E12B98), 0x540)]
+    in_rec = lambda o: any(p <= o < p + n for p, n in REC)   # noqa: E731
+    FLG = (P(0x6433CD5E), P(int(design['status_print']['flag_va'], 16)))
+    MS = mpr_stock()
+    DREC = dmm_records()
+    DTGT = dmm_targets()
+    V17_TESTS = [(n, 'test%d' % n) for n in range(22, 28)]
+    ALLOW = 0x7BB5A8
+    check(MS[0x85D7D4] in (0x70, 0x07) and MS[0x85D7DA] in (0x70, 0x07) and MS[0x85D7D4] != MS[0x85D7DA] and MS[0x3D718C] == 0x07 and MS[0x3D7190] == 0x70
+          and MS[0x7BD09A] == 0x70 and struct.unpack_from('<I', MS, ALLOW)[0] == 0x08700F00,
+          'libmpr 4.04 sites: picture size pair (imm8 0x70 = 3840, 0x07 = 2160), track size h 0x07 / w 0x70, sample-description width 0x70, allow-list 0x08700f00')
+
+    def mpr_ok(cam, name):
+        dd = cam.mpr_diff()
+        size = tuple(steps[name]['output']['size'])
+        if size == (3840, 2160):
+            return dd == {}
+        allow = struct.unpack_from('<I', cam.mpr, ALLOW)[0]
+        other = {o: v for o, v in dd.items() if not ALLOW <= o < ALLOW + 4}
+        if size == (3456, 2304):
+            return (allow == (2304 << 16 | 3456) and set(other) == {0x85D7D4, 0x85D7DA, 0x3D718C, 0x3D7190, 0x7BD09A}
+                    and other[0x3D718C] == 0x10 and other[0x3D7190] == 0x58 and other[0x7BD09A] == 0x58
+                    and sorted([other[0x85D7D4], other[0x85D7DA]]) == [0x10, 0x58]
+                    and other[0x85D7D4 if MS[0x85D7D4] == 0x07 else 0x85D7DA] == 0x10 and len(dd) == steps[name]['output']['libmpr_bytes'] == 9)
+        hsite = 0x85D7D4 if MS[0x85D7D4] == 0x07 else 0x85D7DA
+        return (allow == (2560 << 16 | 3840) and other == {hsite: 0x20, 0x3D718C: 0x20} and len(dd) == steps[name]['output']['libmpr_bytes'] == 4)
+
+    def dmm_ok(cam, name):
+        want = DTGT if name in ('test26', 'test27') else dict(DREC)
+        return all(cam.kva_read(KDM_BSS + o, len(b)) == b for o, b in want.items())
+
+    def full_eq(a, b):
+        return a[0] == b[0] and a[1] == b[1] and a[2] == b[2]
+
+    stock_snap = Camera().snapshot()
+    snap = {}
+    for n, name in V17_TESTS:
+        cam = Camera()
+        r, t = run(name, cam)
+        dn = [o for o in diff(cam.mem) if o not in FLG]
+        flags_ok = cam.mem[FLG[0]] == 0x40 and cam.mem[FLG[1]] == 0x0F
+        n_out = len([o for o in dn if in_out(o)])
+        parts = (not r.bad, 'DONE: ' in t, ('READY (test %d applied)' % n) in t.split('after:')[-1], in_blocks(dn), flags_ok,
+                 front_end_ok(cam.mem, name, '59.94'), sensor_ok(cam.mem, name), records_ok(cam.mem, name), timing_ok(cam.mem, name, '59.94'),
+                 n_out == steps[name]['output'].get('avcam_bytes', 0), mpr_ok(cam, name), dmm_ok(cam, name),
+                 bytes(cam.mem[P(tb['50']['rom_pair_va']):P(tb['50']['rom_pair_va']) + 8]) == bytes(stock[P(tb['50']['rom_pair_va']):P(tb['50']['rom_pair_va']) + 8]))
+        if not all(parts):
+            print('   parts', name, parts, r.bad)
+        sz = steps[name]['output']['size']
+        check(all(parts), '%s on stock: DONE, READY (test %d applied); %d av-cam bytes inside the blocks (%d of them output size), %d libmpr bytes, '
+              'dmm records %s; front end, sensor, records, timing and both flags hold the design values; output %d x %d'
+              % (name, n, len(dn), n_out, len(cam.mpr_diff()), 'changed' if name in ('test26', 'test27') else 'stock', sz[0], sz[1]))
+        lm = [m for m in cam.mprotects]
+        check(len(lm) % 2 == 0 and all(lm[k][2] == 7 and lm[k + 1][2] == 5 and lm[k][:2] == lm[k + 1][:2] for k in range(0, len(lm), 2))
+              and (len(lm) > 0) == bool(cam.mpr_diff()) and len(cam.flushes) == len(lm) // 2,
+              '%s: libmpr written through %d mprotect pairs (read-write-execute, then back to read-execute), each followed by a cache flush' % (name, len(lm) // 2))
+        snap[name] = cam.snapshot()
+    s = snap
+    check(s['test24'][0] == mem['test21'] and s['test24'][1] == {} and s['test24'][2] == stock_snap[2],
+          'test24 = test21 byte for byte (full frame squeezed into 3840 x 2160); libmpr and dmm stock')
+    d2223, d2425 = diff(s['test23'][0], s['test22'][0]), diff(s['test25'][0], s['test24'][0])
+    check(len(d2223) == 100 and all(in_out(o) for o in d2223) and d2223 == d2425 and s['test23'][1] == s['test25'][1] and s['test22'][1] == {},
+          'test23 differs from test22, and test25 from test24, in the same 100 av-cam bytes, all output-size sites; libmpr the same 9 bytes')
+    d2226, d2427 = diff(s['test26'][0], s['test22'][0]), diff(s['test27'][0], s['test24'][0])
+    post = steps['test26']['v17']['post_scaler']
+    pw = lambda m, nm: all(struct.unpack_from('<H', m, P(int(va, 16)) + 2 * w)[0] == new   # noqa: E731
+                           for va, ws in steps[nm]['v17']['post_scaler']['words'].items() for w, _old, new in ws)
+    check(all(in_out(o) or in_rec(o) for o in d2226 + d2427) and len([o for o in d2226 if in_out(o)]) == 50 and len([o for o in d2427 if in_out(o)]) == 50
+          and pw(s['test26'][0], 'test26') and pw(s['test27'][0], 'test27') and post['P'] == 2832 and post['D'] == 456
+          and sum(len(ws) for ws in post['words'].values()) == 2 * 61 and steps['test27']['v17']['post_scaler']['words'] != post['words'],
+          'test26 = test22 and test27 = test24 plus the post-scaler words (2 x 61, P 2832) and 50 output-size bytes')
+    check(steps['test22']['records'] == steps['test23']['records'] and steps['test22']['front_end'] == steps['test20']['front_end']
+          and steps['test22']['sensor_sites'] == steps['test20']['sensor_sites'] and steps['test22']['timing'] == steps['test20']['timing']
+          and all(steps[k]['front_end'] == steps['test21']['front_end'] and steps[k]['sensor_sites'] == steps['test21']['sensor_sites']
+                  and steps[k]['timing'] == steps['test21']['timing'] for k in ('test24', 'test25', 'test27'))
+          and steps['test24']['front_end'] == steps['test21']['front_end']
+          and steps['test27']['front_end'] == steps['test21']['front_end'] and steps['test26']['front_end'] == steps['test20']['front_end']
+          and steps['test22']['records'] != steps['test20']['records'],
+          'tests 22, 23, 26 keep test 20\'s sensor, front end and timing (records: the register-level crop composite); tests 24, 25, 27 keep test 21\'s')
+    for n, name in V17_TESTS:
+        r, t = run(name, cam_full(s[name]))
+        check(not r.bad and 'NOTHING TO DO' in t and not r.cam.writes and not r.cam.mprotects, '%s again: NOTHING TO DO, no write, no mprotect' % name)
+        r, t = run('dump', cam_full(s[name]))
+        nn = 21 if name == 'test24' else n
+        check(('VERDICT READY (test %d applied)' % nn) in t and 'libmpr: the 4.04 file, reachable' in t and r.cam.untouched(),
+              'dump after %s: READY (test %d applied)%s; libmpr still recognised (the sites count as stock there)'
+              % (name, nn, ' (the same bytes as test 21)' if name == 'test24' else ''))
+        cam = cam_full(s[name])
+        r, t = run('putback', cam)
+        check(not r.bad and 'DONE: ' in t and 'READY (stock)' in t and full_eq(cam.snapshot(), stock_snap),
+              'putback after %s: av-cam, libmpr and dmm records equal 4.04 again' % name)
+    # on a 50-system camera
+    for n, name in V17_TESTS:
+        cam = cam_full((pal_stock, {}, {}), system='50')
+        r, t = run(name, cam)
+        dpal = [o for o in diff(cam.mem, pal_stock) if o not in FLG]
+        parts = (not r.bad, ('READY (test %d applied)' % n) in t.split('after:')[-1], in_blocks(dpal, '50'), front_end_ok(cam.mem, name, '50'),
+                 sensor_ok(cam.mem, name), records_ok(cam.mem, name), timing_ok(cam.mem, name, '50'), mpr_ok(cam, name), dmm_ok(cam, name))
+        if not all(parts):
+            print('   parts', name, parts, r.bad)
+        check(all(parts), '%s on a 50-system camera: DONE, %d av-cam bytes inside the blocks, libmpr and dmm as on 59.94' % (name, len(dpal)))
+        cam = cam_full(cam.snapshot(), system='50')
+        r, t = run('putback', cam)
+        check('READY (stock)' in t and bytes(cam.mem) == pal_stock and cam.mpr_diff() == {} and dmm_ok(cam, 'stock'),
+              'putback after %s on the 50-system camera: everything as before' % name)
+    # one test over another
+    for over, under in (('test22', 'test20'), ('test20', 'test22'), ('test23', 'test20'), ('test26', 'test23'), ('test23', 'test26'), ('test27', 'test26'),
+                        ('test26', 'test27'), ('test24', 'test22'), ('test22', 'test24'), ('test23', 'test25'), ('test25', 'test23'), ('test22', 'test26'),
+                        ('test2', 'test26'), ('test2', 'test23'), ('test21', 'test27'), ('test20', 'test23'), ('test12', 'test25'), ('test27', 'test24'),
+                        ('test25', 'test22')):
+        cam = cam_full(s[under]) if under in s else cam_from(mem[under])
+        before = cam.snapshot()
+        r, t = run(over, cam)
+        check(not r.bad and 'run the put-back first' in t and cam.untouched() and full_eq(cam.snapshot(), before),
+              '%s over %s: NOT DONE, nothing written, no mprotect' % (over, under))
+    # test 26 over test 22: the post-scaler words hold their stock values in test 22 (heights at full frame), so test 26 only adds
+    for over, under in (('test23', 'test22'), ('test25', 'test24'), ('test25', 'test21'), ('test26', 'test22')):
+        cam = cam_full(s[under]) if under in s else cam_from(mem[under])
+        r, t = run(over, cam)
+        check(not r.bad and 'DONE: ' in t and ('READY (test %s applied)' % over[4:]) in t and full_eq(cam.snapshot(), s[over]),
+              '%s after %s: DONE, adds only %s' % (over, under, 'the post-scaler words, the output size and dmm' if over == 'test26' else 'the output size (av-cam and libmpr)'))
+    r, t = run('test24', cam_from(mem['test21']))
+    check(not r.bad and 'NOTHING TO DO' in t and not r.cam.writes, 'test24 after test21: NOTHING TO DO (the same bytes)')
+    # libmpr not mapped in the process / not the 4.04 file; dmm.ko not found / its page table not as expected
+    cam = Camera(mpr=False)
+    r, t = run('dump', cam)
+    check(not r.bad and 'libmpr: NOT MAPPED in this process' in t and t.count('  NOT REACHABLE') == 4 and 'VERDICT READY (stock)' in t and cam.untouched(),
+          'dump without libmpr in the process: its 4 blocks NOT REACHABLE, verdict READY (stock)')
+    for name, ok in (('test22', True), ('test24', True), ('test23', False), ('test26', False)):
+        cam = Camera(mpr=False)
+        r, t = run(name, cam)
+        if ok:
+            check(not r.bad and 'DONE: ' in t and ('READY (test %s applied)' % name[4:]) in t and not cam.mprotects,
+                  '%s without libmpr: DONE (it leaves libmpr stock)' % name)
+        else:
+            check(not r.bad and 'NOT DONE: this test changes block mpr_' in t and 'of libmpr.so, which cannot be reached here' in t and cam.untouched(),
+                  '%s without libmpr: NOT DONE, nothing written' % name)
+    cam = Camera()
+    cam.mpr[0x7BB010] ^= 1
+    r, t = run('test23', cam)
+    check(not r.bad and 'mpr_page_7bb000' in t and 'libmpr: NOT the 4.04 file' in t and 'NOT DONE: this test changes block mpr_' in t and cam.untouched(),
+          'libmpr page differing from the 4.04 file outside the sites: test23 NOT DONE, nothing written')
+    cam = Camera()
+    cam.files['/proc/self/maps'] = cam.files['/proc/self/maps'].replace(b'0744e000-08018000 r-xp', b'0744e000-08019000 r-xp')
+    r, t = run('test25', cam)
+    check(not r.bad and 'SIZE DIFFERS from the 4.04 file' in t and 'NOT DONE: this test changes block mpr_' in t and cam.untouched(),
+          'libmpr mapping of another size: test25 NOT DONE, nothing written')
+    for name, ok in (('test25', True), ('test26', False), ('test27', False)):
+        cam = Camera(dmm=False)
+        r, t = run(name, cam)
+        if ok:
+            check(not r.bad and 'NOT READ' in t and 'DONE: ' in t and ('READY (test %s applied)' % name[4:]) in t and mpr_ok(cam, name),
+                  '%s without dmm.ko\'s .bss address: DONE (it leaves dmm stock)' % name)
+        else:
+            check(not r.bad and 'NOT DONE: this test changes block dmm_u3ef of dmm.ko, which cannot be reached here' in t and cam.untouched(),
+                  '%s without dmm.ko\'s .bss address: NOT DONE, nothing written' % name)
+    cam = Camera()
+    cam.extra[PGD][(0x60000000 >> 20) * 4:(0x60000000 >> 20) * 4 + 4] = struct.pack('<I', 0x00300811)
+    r, t = run('test26', cam)
+    check(not r.bad and 'NOT AS EXPECTED' in t and 'NOT DONE: this test changes block dmm_u3ef' in t and cam.untouched(),
+          'kernel page table not where expected (linear-map entry not a section): test26 NOT DONE, nothing written')
+    cam = Camera()
+    cam.files['/sys/module/dmm/sections/.bss'] = b'0x7f2a16c0\n'
+    r, t = run('test27', cam)
+    check(not r.bad and 'OUTSIDE the module area' in t and 'NOT DONE: this test changes block dmm_u3ef' in t and cam.untouched(),
+          '.bss address outside the module area: test27 NOT DONE, nothing written')
+    cam = Camera()
+    cam.kva_write(KDM_BSS + 0x13C908 + 0x14 * 2 + 12, struct.pack('<I', 0x7EA000))
+    r, t = run('test26', cam)
+    check(not r.bad and 'NOT DONE: block dmm_u3f1' in t and cam.untouched(),
+          'a dmm record that is neither the file\'s nor the target (another unit size): test26 NOT DONE, nothing written')
+    cam = Camera()
+    cam.fail_mprotect = True
+    r, t = run('test23', cam)
+    check(not r.bad and 'putting back' in t and 'everything written was put back' in t and full_eq(cam.snapshot(), stock_snap),
+          'mprotect refused: test23 rolled back, av-cam equals 4.04, libmpr untouched')
+    cam = Camera()
+    run('test26', cam)
+    kw = [k for k, (off, _d) in enumerate(cam.writes) if any(b <= off < b + 0x1000 for b in DMM_PAGES)]
+    check(len(kw) >= 3, 'test26 writes dmm.ko\'s records in %d pieces (one record block crosses a page)' % len(kw))
+    for at in (kw[0], kw[-1]):
+        cam = Camera()
+        cam.fail_write_at = at
+        r, t = run('test26', cam)
+        check(not r.bad and 'putting back' in t and 'everything written was put back' in t and full_eq(cam.snapshot(), stock_snap),
+              'write failure at write %d (dmm.ko\'s records): rolled back, av-cam, libmpr and dmm equal 4.04' % at)
     # 11. the built files: size, no imports, no FP/SIMD instruction, no system call outside the list
     for n, p in LIBS.items():
         facts = audit(p)
@@ -898,8 +1212,9 @@ def main():
               '%s: no imports; %d instructions, none FP/SIMD (%d literal-pool bytes)' % (p.name, facts['insns'], facts['undecoded']))
         # 0 occurs as r7 zeroed for use as an ordinary register (as a system call it is restart_syscall, which does nothing
         # here); every call actually made in the scenarios above went through Run.sys, which fails on any other number
-        allowed = {0, 3, 4, 5, 6, 20, 118, 180, 201, 217} | ({181} if n != 'dump' else set())
-        check(facts['syscalls'] <= allowed and (181 in facts['r7_immediates']) == (n != 'dump'),
+        allowed = {0, 3, 4, 5, 6, 20, 118, 180, 201, 217} | ({181, 125, 0xF0002} if n != 'dump' else set())
+        check(facts['syscalls'] <= allowed and (181 in facts['r7_immediates']) == (n != 'dump')
+              and ({125, 0xF0002} <= facts['syscalls']) == (n.startswith('test') or n == 'putback'),
               '%s: %d svc sites, system call numbers %s%s' % (p.name, facts['svc'], sorted(facts['syscalls']),
                                                              '' if n != 'dump' else ' (181 = pwrite64 is never loaded in the read-only build)'))
     bad = [w for ok, w in results if not ok]
@@ -945,13 +1260,27 @@ def audit(path):
         ops = p.op_str.replace(' ', '')
         return int(ops.split('#')[1], 0) if p.mnemonic in ('mov', 'movw') and ops.startswith('r7,#') else None
 
-    all_imm = {imm_r7(p) for p in ins} - {None}
+    def imm_r7_at(k):
+        # v17: cacheflush (0xf0002) is loaded as movw r7, #2 ; movt r7, #0xf
+        v = imm_r7(ins[k])
+        if v is not None and ins[k].mnemonic == 'movw':
+            for q in ins[k + 1:k + 8]:
+                ops = q.op_str.replace(' ', '')
+                if q.mnemonic == 'movt' and ops.startswith('r7,#'):
+                    return v | int(ops.split('#')[1], 0) << 16
+                if writes_r7(q):
+                    break
+        return v
+
+    all_imm = {imm_r7_at(k) for k in range(len(ins))} - {None}
     calls = set()
     for k, p in enumerate(ins):
-        v = imm_r7(p)
+        v = imm_r7_at(k)
         if v is None:
             continue
         for q in ins[k + 1:k + 400]:
+            if q.mnemonic == 'movt' and q.op_str.replace(' ', '').startswith('r7,#'):
+                continue
             if q.mnemonic == 'svc':
                 calls.add(v)
                 break
@@ -968,6 +1297,58 @@ def cam_from(m, system='59.94'):
     cam = Camera(system=system)
     cam.mem[:] = m
     return cam
+
+
+def cam_full(snap, system='59.94', **kw):
+    cam = Camera(system=system, **kw)
+    cam.mem[:] = snap[0]
+    if snap[1] is not None and cam.mpr is not None:
+        for o, v in snap[1].items():
+            cam.mpr[o] = v
+    for k, v in snap[2].items():
+        if k in cam.extra:
+            cam.extra[k][:] = v
+    return cam
+
+
+_MPR = []
+
+
+def mpr_stock():
+    """libmpr.so's text as mapped (VA = file offset; read once)"""
+    if not _MPR:
+        _MPR.append(bytes(LIBMPR.read_bytes()[:MPR_TEXT].ljust(MPR_TEXT, b'\0')))
+    return _MPR[0]
+
+
+def dmm_records():
+    """[(.bss offset, bytes)]: dmm.ko's parsed unit records as the camera holds them (the file's 0x14-byte records: key at
+    +8, size at +12), found here without the generator's parser: group 0x61's two 0x3ef units of 0x8dd800 (record seq
+    889) and group 0x74's six 0x3f1 units of 0x7e9000 (seq 947); the record array starts at .bss + 0x137f0c."""
+    d = DMMCFG.read_bytes()
+
+    def run_of(key, size, count):
+        pat = struct.pack('<II', key, size)
+        hits = [k - 8 for k in range(len(d)) if d.startswith(pat, k)]
+        assert len(hits) == count and hits == [hits[0] + 0x14 * k for k in range(count)], (hex(key), hits)
+        return hits[0]
+    j, i = run_of(0x3EF, 0x8DD800, 2), run_of(0x3F1, 0x7E9000, 6)
+    assert struct.unpack_from('<I', d, i + 0x78 + 8)[0] == 0xFFFFFFFF          # the group's terminator follows
+    return [(0x13C480, d[j:j + 0x28]), (0x13C908, d[i:i + 0x78])]
+
+
+def dmm_targets():
+    """{.bss offset: bytes} for tests 26 and 27: five 3840 x 2560 frames (0x960000) and the sixth unit's key ended
+    (0xffffffff); both 0x3ef units 0xa9e000 (>= 3912 x (2832 + 12))"""
+    (o61, s61), (o74, s74) = dmm_records()
+    t61, t74 = bytearray(s61), bytearray(s74)
+    for k in range(2):
+        struct.pack_into('<I', t61, 0x14 * k + 12, 0xA9E000)
+    for k in range(5):
+        struct.pack_into('<I', t74, 0x14 * k + 12, 3840 * 2560)
+    struct.pack_into('<I', t74, 0x14 * 5 + 8, 0xFFFFFFFF)
+    assert 0xA9E000 >= 3912 * (2832 + 12) and 5 * 3840 * 2560 <= 48 * 1024 * 1024 < 6 * 3840 * 2560
+    return {o61: bytes(t61), o74: bytes(t74)}
 
 
 if __name__ == '__main__':
