@@ -65,6 +65,9 @@ additional terms above cover Arcane Lantern's material. Thank you to:
                           check_readonly.command, list_devices.command,
                           requirements.txt, and the macOS part of the
                           README
+  Maximapple              keeping the device serial number out of the
+                          session log (pull request 15,
+                          CT1_usb_first_contact/ct1_common.py)
 
 Their work is credited in the git history and in the files they wrote.
 

@@ -15,7 +15,7 @@
   },
   "windows/tools/camera_tests/CT1_usb_first_contact/ct1_common.py": {
    "source": "a7siii-open-gate-test/windows/tools/camera_tests/CT1_usb_first_contact/ct1_common.py",
-   "sha256": "817eeef77ed44a6006638324c826e9a53d17f8fc1a78d8020e1111ab54619dc1",
+   "sha256": "ca3c01bdd9d1992bfe8af2610bdf387face4fd5460ccd1c68fcc52441a4e53f6",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/tools/camera_tests/CT1_usb_first_contact/ct1_stage2_service.py": {
@@ -127,7 +127,7 @@
   },
   "README.md": {
    "source": "a7m3_map/publish/templates/README.md",
-   "sha256": "d74b340637e9f6495bffd1078fc204852928fb2e5756d0d8504d7b47bd45e2ce",
+   "sha256": "2ff7618effbea593e73ebadb50c33c6b84cf07bd91a8f5b7ccf9dc21f2cf2d97",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/setup.cmd": {
