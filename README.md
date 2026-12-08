@@ -1,6 +1,34 @@
 # A7 III open-gate test kits (firmware 4.04)
 
-## Kit 2 v17 (2026-12-07): six open-gate tests (test 20 withdrawn)
+## Kit 2 v18 (2026-12-08): the recorder library check fixed
+
+**What the v17 runs showed (two testers, one 24p NTSC camera and one 25p PAL camera):**
+
+- **Test 22 (crop, squeezed):** stripes on both cameras. The camera core's output stops near line 100 of every frame (`Lost CAMOUT_V`, then `S-Ele Refresh!`, every 8 frames). Recording still works.
+- **Test 24 (full frame, squeezed):**
+  - **PAL camera:** the first live full-frame scene from an A7 III. Only the top of each frame is rewritten: 1,492 lines in the left half and about 1,516 in the right half, out of 2,160. Below that, the left half holds a stale picture and the right half repeats its top.
+  - **24p camera:** froze when movie opened and hung on Record until the camera restarted.
+- **Tests 23, 25, 26 and 27 refused with `libmpr: NOT the 4.04 file`, and that was a bug in the kit.**
+  - `libmpr.so` has text relocations (`DT_TEXTREL`): 160,655 of its relocations land in its code, so the loader adds the library's load address to those words.
+  - The four pages the helper checks therefore never match the file in RAM.
+  - Relocated at the camera's address (`0x0744e000`), the file gives exactly the four hashes both cameras printed. No relocation touches a site.
+
+**v18:**
+
+- The helper takes the load address off the 455 relocated words of those pages (listed from the file's own relocation table) before it hashes them.
+- The emulator's model camera now holds `libmpr.so` relocated, as a camera does. Against it, v17's dump library prints the cameras' four hashes and refuses, and v18's prints `SAME` (568 checks).
+- No patch byte changed.
+- **The "no restart" bit can outlive a battery pull.**
+  - Every test sets bit 0x40 of the firmware's switch for its picture check, so that a failed check does not restart the camera.
+  - On both cameras the bit came back set after battery pulls while every other byte was stock. Why is not known yet.
+  - `put back` clears it. A step that finds it set on an otherwise stock camera now prints a `NOTE:`.
+  - The tester steps ask for a put back at the end of every part, and a last check that the bit stays cleared after a power-off and a battery pull.
+
+Tests 23 and 26 contain test 22, and tests 25 and 27 contain test 24. So their picture will look like those tests did. They tell us whether the camera **records** a 3456 x 2304 or 3840 x 2560 file. On a 24p (NTSC) camera, skip 25 and 27.
+
+Nothing in v18 has been run on a camera. **Tester steps: [K2_TEST.md](K2_TEST.md).**
+
+### Kit 2 v17 (2026-12-07): six open-gate tests (test 20 withdrawn)
 
 **Test 20 is withdrawn.** It may already have run on a camera. After it was published, the camera core (the picture processor after the front end) was emulated register by register, and that found two places where test 20's values for it were wrong (`bionz_x_map` BX-F004, BX-F013). v17 has no library and no launcher for test 20. The helper keeps its level so that a dump still names its bytes.
 

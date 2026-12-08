@@ -112,6 +112,13 @@
  * libmpr.so and dmm.ko" below. The same rules hold for them: only the 4.04 bytes or the target, read back, put back on
  * any failure, RAM only. The dump also copies dmm.ko's own status files (/proc/udm).
  *
+ * v18: libmpr.so has text relocations (DT_TEXTREL): the loader adds the load base to 159,376 words of its text, so the
+ * pages that hold the sites never equal the file's bytes in RAM (run 19 refused tests 23 and 25 to 27 for that alone).
+ * The identity check now takes the base off each relocated word of its ranges (MPR_REL, from the file's relocation
+ * table) before hashing. Exception to "a restart undoes everything" (run 19, M3-F082): the no-restart bit (bit 0x40 of
+ * GUARD_VA) has come back set after battery pulls on two cameras while every block came back stock; put back clears it,
+ * and the dump says when it is set with every block stock.
+ *
  * It writes ONE file: /tmp_network/m3og_result.txt (a RAM tmpfs in service mode), or if that cannot be created,
  * /tmp/jiritsu/m3og_result.txt. If either already exists it does nothing at all. No other file is written, no ioctl,
  * no mmap, no process, no library call (the library has no imports).
@@ -147,7 +154,7 @@ struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[27];
 struct range { const char *name; u32 va; u32 len; };
 #include "m3og_design.h"
 
-#define VERSION "m3og_v17"
+#define VERSION "m3og_v18"
 #define KLOG_PHYS 0x035A5000u
 #define KLOG_LEN 0x20000u
 #define RESULT_CAP (900u * 1024u)        /* /tmp_network is a 1024 KB tmpfs: the log copies stop here */
@@ -551,6 +558,13 @@ static void mpr_find(void)
         u8 d[32];
         u32 va = MPR_IDENT[i].va, len = MPR_IDENT[i].len;
         memcpy(page, (const void *)(unsigned long)(s + va), len);
+        /* v18: the loader added the load base to these words (text relocations); take it off to compare with the file */
+        for (int j = 0; j < N_MPR_REL; j++)
+            if (MPR_REL[j] >= va && MPR_REL[j] + 4 <= va + len) {
+                u8 *w = page + (MPR_REL[j] - va);
+                u32 x = lew(w) - s;
+                w[0] = (u8)x; w[1] = (u8)(x >> 8); w[2] = (u8)(x >> 16); w[3] = (u8)(x >> 24);
+            }
         /* the sites' own bytes count as stock here: a test may have changed them (their state is checked as blocks) */
         for (int j = 0; j < N_MPR; j++)
             for (u32 k = 0; k < BLK_MPR[j].len; k++)

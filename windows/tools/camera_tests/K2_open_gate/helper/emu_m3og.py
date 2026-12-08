@@ -15,6 +15,9 @@ v17: the process the helper runs in (im.elf) has libmpr.so's text mapped read-ex
 be read-execute again when it returns. dmm.ko's .bss sits at a vmalloc address given by /sys/module/dmm/sections/.bss;
 the kernel's first-level table at phys 0x104000 maps it through a second-level table onto scattered physical pages, and
 one of the two record blocks straddles a page boundary.
+v18: libmpr.so has text relocations (DT_TEXTREL), so the model holds its text as the camera does: relocated at 0x0744e000
+(R_ARM_RELATIVE words + base, R_ARM_ABS32 words + a made-up symbol address). Run 19 showed that the camera's pages
+differ from the file for that reason alone (a7m3_map M3-F081); v17's model held the file's bytes and missed it.
 The library is loaded as the dynamic linker would (PT_LOAD segments, R_ARM_RELATIVE relocations) and its DT_INIT_ARRAY
 entries are called. Every system call the library makes is handled here; any other one fails the run.
 """
@@ -53,7 +56,7 @@ EEXIST, ENOENT, EBADF, EFAULT, ENOTDIR = 17, 2, 9, 14, 20
 class Camera:
     """The model camera's memory and files."""
 
-    def __init__(self, tmpfs=True, devmem=True, system='59.94', mpr=True, dmm=True):
+    def __init__(self, tmpfs=True, devmem=True, system='59.94', mpr=True, dmm=True, mpr_unrelocated=False):
         img = AVCAM.read_bytes()
         self.mem = bytearray(AV_PHYS - MEM_BASE) + bytearray(img) + bytearray(AV_END - AV_PHYS - len(img))
         self.mem_base = MEM_BASE
@@ -110,7 +113,7 @@ class Camera:
         self.writes = []
         # v17: libmpr.so's text in the helper's process, and the maps file that says where it is (long enough that the
         # helper reads it in several pieces; the libmpr line crosses a 4 KB boundary)
-        self.mpr = bytearray(mpr_stock()) if mpr else None
+        self.mpr = (bytearray(mpr_file()) if mpr_unrelocated else bytearray(mpr_stock())) if mpr else None
         maps = b'00008000-0000d000 r-xp 00000000 fc:0f 12298      /usr/bin/im.elf\n'
         maps += b'04753000-0478c000 r-xp 00000000 fc:0f 26715      /usr/lib/libmprctrl.so\n'
         k = 0
@@ -1155,6 +1158,18 @@ def main():
         else:
             check(not r.bad and 'NOT DONE: this test changes block mpr_' in t and 'of libmpr.so, which cannot be reached here' in t and cam.untouched(),
                   '%s without libmpr: NOT DONE, nothing written' % name)
+    # v18: the camera's libmpr is relocated (run 19); a text that is NOT relocated (the file's bytes) is not what a camera holds
+    cam = Camera(mpr_unrelocated=True)
+    r, t = run('dump', cam)
+    check(not r.bad and 'libmpr: NOT the 4.04 file' in t and t.count('DIFFERS from the 4.04 file') == 4 and t.count('  NOT REACHABLE') == 4
+          and 'VERDICT READY (stock)' in t and cam.untouched(),
+          "v18: libmpr holding the file's bytes (not relocated): its 4 page ranges DIFFER, blocks NOT REACHABLE, nothing written")
+    rel = mpr_text_relocs(LIBMPR.read_bytes())
+    in_pages = [o for o, _ty, _s in rel if any(q <= o < q + 0x1000 for q in (0x3D7000, 0x7BB000, 0x7BD000, 0x85D000))]
+    ms_, mf_ = mpr_stock(), mpr_file()
+    moved = sum(1 for o in range(0, MPR_TEXT, 4) if ms_[o:o + 4] != mf_[o:o + 4])
+    check(len(rel) == 160655 and len(in_pages) == 455 and moved > 150000,
+          "v18: the model's libmpr is relocated like the camera's: 160,655 relocations in text (%d words moved), 455 in the 4 checked pages" % moved)
     cam = Camera()
     cam.mpr[0x7BB010] ^= 1
     r, t = run('test23', cam)
@@ -1314,10 +1329,48 @@ def cam_full(snap, system='59.94', **kw):
 _MPR = []
 
 
+def mpr_file():
+    """libmpr.so's text as in the file (VA = file offset)"""
+    return bytes(LIBMPR.read_bytes()[:MPR_TEXT].ljust(MPR_TEXT, b'\0'))
+
+
+def mpr_text_relocs(d):
+    """[(offset, type, symbol)] of the file's dynamic relocations (DT_REL, DT_JMPREL) that land in the text mapping"""
+    phoff, = struct.unpack_from('<I', d, 0x1C)
+    phentsize, phnum = struct.unpack_from('<HH', d, 0x2A)
+    ph = [struct.unpack_from('<8I', d, phoff + i * phentsize) for i in range(phnum)]
+    dyn = [q for q in ph if q[0] == 2][0]
+    tags = {}
+    for off in range(dyn[1], dyn[1] + dyn[4], 8):
+        t, v = struct.unpack_from('<iI', d, off)
+        if t == 0:
+            break
+        tags.setdefault(t, v)
+    assert 22 in tags                                                   # DT_TEXTREL
+    va2off = lambda va: next(va - q[2] + q[1] for q in ph if q[0] == 1 and q[2] <= va < q[2] + q[4])  # noqa: E731
+    out = []
+    for tab, sz in ((17, 18), (23, 2)):
+        if tab in tags:
+            o = va2off(tags[tab])
+            for i in range(tags[sz] // 8):
+                r_off, r_info = struct.unpack_from('<II', d, o + i * 8)
+                if r_off + 4 <= MPR_TEXT:
+                    out.append((r_off, r_info & 0xFF, r_info >> 8))
+    return out
+
+
 def mpr_stock():
-    """libmpr.so's text as mapped (VA = file offset; read once)"""
+    """libmpr.so's text as the camera holds it (v18): relocated at MPR_BASE, as the dynamic linker does for a library with
+    text relocations (read once)"""
     if not _MPR:
-        _MPR.append(bytes(LIBMPR.read_bytes()[:MPR_TEXT].ljust(MPR_TEXT, b'\0')))
+        m = bytearray(mpr_file())
+        for off, ty, sym in mpr_text_relocs(LIBMPR.read_bytes()):
+            w, = struct.unpack_from('<I', m, off)
+            if ty == 23:                                                # R_ARM_RELATIVE: + load base
+                struct.pack_into('<I', m, off, (w + MPR_BASE) & 0xFFFFFFFF)
+            elif ty in (2, 21, 22):                                     # absolute: + a made-up symbol address
+                struct.pack_into('<I', m, off, (w + 0x4F000000 + sym * 0x10) & 0xFFFFFFFF)
+        _MPR.append(bytes(m))
     return _MPR[0]
 
 

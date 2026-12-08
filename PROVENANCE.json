@@ -112,27 +112,27 @@
   },
   "windows/check_readonly.cmd": {
    "source": "a7m3_map/publish/templates/check_readonly.cmd",
-   "sha256": "1f3bf04c73e2bb69917c5bcbd406a77324a5136d6677379f8492d4ddc98833a4",
+   "sha256": "71a25075ada1d05442c6ef9fa468e677dfb6c91cc4de88083e509093e10003f0",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/selftest.cmd": {
    "source": "a7m3_map/publish/templates/selftest.cmd",
-   "sha256": "d0724ccd7b9f470b0988d03b091ef5ef6ee7ca4367cc1b777438f5f9dfadb91b",
+   "sha256": "1b5f0c829c918d80a986c50d3ba676f7e503c23131255bd0d977e79fd08d650c",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/list_devices.cmd": {
    "source": "a7m3_map/publish/templates/list_devices.cmd",
-   "sha256": "c16faf5bcaf0e046f0667128c7d3ebf68bb2d66f208066ff8d8e58f29a36d5e6",
+   "sha256": "8cbc86caaf644c3bb2d883ba9ac0812dd466418e9d5c36662d9e11bc1f4d31ff",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "README.md": {
    "source": "a7m3_map/publish/templates/README.md",
-   "sha256": "2ff7618effbea593e73ebadb50c33c6b84cf07bd91a8f5b7ccf9dc21f2cf2d97",
+   "sha256": "5f7bf22a3d476ce41e693866aa12609b2cf2a1e3111509a56ef0d577af37f4df",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/setup.cmd": {
    "source": "a7siii-open-gate-test/windows/setup.cmd",
-   "sha256": "6c5a522a5f443cf1dbf4f76ac1a718513612d924e2e39653a298a6bbce80c5d2",
+   "sha256": "c96afc0412c3ccf7d6d12182d05edec86b34380ad65e198efb8900493100a6a0",
    "note": "edited in this repo since it was copied (later kit versions; licence header and credit lines 2026-12-07)"
   },
   "windows/requirements.txt": {
@@ -154,7 +154,7 @@
   }
  },
  "kit2": {
-  "kit": "m3kit2_v17",
+  "kit": "m3kit2_v18",
   "written": "2026-11-26, by hand (publish_a7m3.py writes kit 1 only)",
   "design": "a7m3_map/modding/designs/og_m3_v2.json (build/opengate/build_og_m3.py)",
   "helper_build": "bash helper/build_m3og.sh (zig 0.13.0, arm-linux-gnueabi, cortex_a5 without NEON/VFP)",
@@ -226,143 +226,143 @@
   "files": {
    "windows/tools/camera_tests/K2_open_gate/m3og.py": {
     "source": "a7m3_map/camera_tests/K2_open_gate/m3og.py",
-    "sha256": "a346154dd8e3d467dab89f805095ec904c385913ee34341ca73da77f5167ffb8"
+    "sha256": "bc4baaf4bf1b02aa5485d425b3cd029084aa6f460c99f7312c6a033258f945bc"
    },
    "windows/tools/camera_tests/K2_open_gate/predictions.json": {
     "source": "a7m3_map/camera_tests/K2_open_gate/predictions.json",
-    "sha256": "9041e716341a4cdc14f88b4aec367da8a0ddca12bbebef7d6db5c436fd5731bd"
+    "sha256": "481f5df9576dcb6bb16d0c5f5912934627534f3169c6e2948c63f09ca10786d7"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_dump.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_dump.so",
-    "sha256": "7d609e0572b05770c42cb659585dbd03820860a43627ec0f4ac1d38a929f9e8a"
+    "sha256": "515e2fcf9e337a143bea89d3ff2fbc46b9f8d0e4ef02b36f55a9e23a65ba142f"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test1.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test1.so",
-    "sha256": "18fb52962f12b9eaaceade9f498697a83e1e30ff38c7108d6993b3a688d90cd8"
+    "sha256": "93af238454a2982b58e696262f7bd77e23d9719a4f96eeaca152a386d6cc8111"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test2.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test2.so",
-    "sha256": "15fbda45c8802f2df60e26a3ad31bed9c70e22cb2deb7cd2b6231b427c86b535"
+    "sha256": "98be0c261a12f05c7b784e3c9560089db047628f5bee6cf4d91615d3e1a9eea1"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test3.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test3.so",
-    "sha256": "c33a0709df911f3dd38f84a33781575bc37fbb6a918d1893e433da614aa91719"
+    "sha256": "cd417caf14e44a2adc69277203efa375d36ac1bd2f00ff2037319ac36d507f49"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test4.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test4.so",
-    "sha256": "26f70a23a1214b8be4cc5875e4bee272cf600f97b1717045170214af646b80e0"
+    "sha256": "8d3883cf81cb1c05cdf01783252182659098abdb67f2d1853ae3255766d95cfc"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test5.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test5.so",
-    "sha256": "46b020b114b93452e49aef7662d869dfad97cfa3bfea11b4ae6a0992c5663fde"
+    "sha256": "78ba32c45453809391224dd19899e465cb35480a211b279ffff5398592b24d04"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test6.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test6.so",
-    "sha256": "9dfb6c92890425900b84feeb51723a945e8bcbee0128551c6a117cc66632e358"
+    "sha256": "344a4b75ec327f17b61781c514359b0e03ba64fc71bbe6b3882668ab762e1606"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test7.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test7.so",
-    "sha256": "7269c31002132c768be1a8a0322141e3e43f9629a1e97199b19b4264ff4798af"
+    "sha256": "b467bae39f8d35d0ce15ec19654c57c2ce1c97071a97e3036f8335af4a59ff51"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test8.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test8.so",
-    "sha256": "4f089235f58c1ee2eed720d67ecf0ec1f77437e6e89843941e48245b2c31b3a5"
+    "sha256": "5ed47890a6882c03ff282e86c63d4ed56ec8d53fa6afd94e9bf1174b4faac5cb"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test9.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test9.so",
-    "sha256": "a447649047336c607b97984f37fb5dc22a63b41293214733ceace95ba83bd45d"
+    "sha256": "6317eeb4480a09f7aae06b4a64862deaa336ed12c440e85776c7ce89940e43a6"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test10.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test10.so",
-    "sha256": "f292bdb6c9e34f7b728379fea97d17441cf55a18463c330f199982e6e00ec279"
+    "sha256": "4841989123a4f342b51a37fe68134bfda0bcba2393b767ccfea609392cb6cc69"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test11.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test11.so",
-    "sha256": "1b3d7be05ca4fe33774e70015323d3aff178d7ae9bc52bd95ad0058f68d97a03"
+    "sha256": "4b45e69e1c46985d4e8ff4da086221bac1b35e97f308d9c950d63cbdf9b17d35"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test12.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test12.so",
-    "sha256": "00f8d0f2fbe33f7746efeac699dbd42aed820d710dde8ecef10dadaf51904d62"
+    "sha256": "e03a5519c3670dad34c7a40866fbd6ce6e756d33e8d21a628b2fd5575c2b5ac8"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test13.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test13.so",
-    "sha256": "b40ae6b775038ad17944d8f7ca2839da74b40317e6b3c4e49c0f5ed20cd06ca4"
+    "sha256": "148d118143e00da2e4928c8a0f48e96d41627f3233c9262bb09bca3c0294b4cd"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test14.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test14.so",
-    "sha256": "1a368a5262a7dadc3631c71bcde30c19a246712a58c7fea91d997894037e7d00"
+    "sha256": "95e589d4ed7ca1af0d61556b75b736b3afd2e23396fdf50ebfac098fd58e84b8"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test15.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test15.so",
-    "sha256": "d0f9914910e1e00c5c3efcd8a43d6592c16bcdab5129694f77855207f8915842"
+    "sha256": "47b65a474eb560b086975eaa7a02071329bcb0a23ab6ff4821b4da4b9b5aaa06"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test16.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test16.so",
-    "sha256": "d3066de1de62db071f235ccd82703cd33ed3048abfccff593c7b607e5720fb02"
+    "sha256": "cd5d621c690300a262b2e2e858e1b1d9c8100ef6c89de9025f75e9b1dbb7dd74"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test17.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test17.so",
-    "sha256": "140074d9cbd5eb443f1435259ad38ab7c14553c626220e74831cdbc032155168"
+    "sha256": "c98b14f12ae7f6fab14e347cdfe11cd285916ae1826f2dd57ddcb3234f852e01"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test18.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test18.so",
-    "sha256": "0055b2b49663ad82c10472f04c2120217951b92ec4eb16ff8ae485b4cfcb1323"
+    "sha256": "3fd9b5ea45a09990daad615e964b8ce1869e69c6cd4b04745bf01a661070b578"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test19.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test19.so",
-    "sha256": "c9ef7eea624fdd61260bb300d2199747c92613baa58603758df5df0b6b2bcbe4"
+    "sha256": "60fdc25fcc5cf511e06d36df84a60f37e141f767586fa5ed37ef4c188d47429d"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test21.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test21.so",
-    "sha256": "bdc724fd9f233182dd39e9f96dc515791105ec819fc0f8d7089b6454fe8f43a2"
+    "sha256": "385ca3fd67227aaa824595dbc58e829510e4634d5fab462078622ac86934fb1d"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test22.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test22.so",
-    "sha256": "f7b247ed428491f83ba37043988c43f87e964b6e87071dc5170b0e204245d97e"
+    "sha256": "a31037156ff58a2bc60146567ab1ed126f86a8195d26f092d98325e97463abd9"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test23.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test23.so",
-    "sha256": "60a1432e24443d721ed74ee0888fb9353a08a41619cd8713fd731ec44bbc547a"
+    "sha256": "95bd27b242625e2d1564866328c4a1e3203da2ff1dced46dd06b2c9aebce7646"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test24.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test24.so",
-    "sha256": "de0bb44af6871d2f01cd7d196ff87eea33109482b80f29fcce15ebb2b5e76849"
+    "sha256": "abc0c509f2c535247fafa918867e13ec963d084ebdeff795dee8d83a42fc18e0"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test25.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test25.so",
-    "sha256": "9fb653e3ba6741145dc956aacd1d5bc005e4d2362ddef3408251ac8828cac4f2"
+    "sha256": "010484860c3631ce0bd37d8ecfd10277e3f539139da8ff72324c1a76008cbca9"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test26.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test26.so",
-    "sha256": "0a88c10f4c0e614eaa0a38aa6ee8591d53e7a4d47dcee2c36a21710ef0eaac72"
+    "sha256": "a417607af4fdb52e9d25a66fa687c854c13e80dda5a544d4e0701b7758a42eb9"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_test27.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_test27.so",
-    "sha256": "519f09e9db033563c799e09e4251a940585148ba01e7be6289f00a96ed765fb5"
+    "sha256": "43a2d3f196671248de3af430ea093d6f2b7fcf897f3a18a104ce0044c26bd7c8"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_putback.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_putback.so",
-    "sha256": "844315bfb04942d8290b469299453a7cebfe6447fc114b3a5a8b060016eff653"
+    "sha256": "f1441c05bbb7cffbf221b6d11dab23269084129e9dee81ec9c63bd58b5ec7f48"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_norestart.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_norestart.so",
-    "sha256": "048ddfc5971196620e2bb86d20570c6c4330da4878b96a1ef4d82f23736cf5e0"
+    "sha256": "167228567b8b2b6759cb0037e6a7261e87af6809d9f518c506d3392dfdc5b39b"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_nocheck.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_nocheck.so",
-    "sha256": "928442a1d324b8d349b710a4282498c72fa82a4ca89f82e7ee5477bf4a576893"
+    "sha256": "7916d61912cc64d02a44e9151c7ab19ca044a7ea271f5b274df425eab0431959"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/libJit_m3og_dfelog.so": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/libJit_m3og_dfelog.so",
-    "sha256": "158e41b77ab0634f91d19ddea83e78c4d39ed3501dce601c0b66113ddcabf15b"
+    "sha256": "4adb23cc172cee3b63b6d0238d2a8855e1131c34e85096e2648072b24ec7d86d"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/m3og.c": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/m3og.c",
-    "sha256": "ff66e2d41accb8168120dc6261de1eeef6b1c521783b0da3539295c71378f460"
+    "sha256": "d9456cd2c26def66da067c1de8f54e7c91b0863c42cfc00f09956222538dc605"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/m3og_design.h": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/m3og_design.h",
-    "sha256": "7b97f07b7e8e204bd98d452d57538bd10fc16fb72fd86b6f4fef4a636295b82d"
+    "sha256": "9690e1c7dbd5f45914b9e0d1221d766e53cc4796a1f808e88ab1fe981332ad78"
    },
    "windows/tools/camera_tests/K2_open_gate/helper/build_m3og.sh": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/build_m3og.sh",
@@ -370,15 +370,15 @@
    },
    "windows/tools/camera_tests/K2_open_gate/helper/emu_m3og.py": {
     "source": "a7m3_map/camera_tests/K2_open_gate/helper/emu_m3og.py",
-    "sha256": "df3877b2d27c3fc6f7cf1730ce240bd363433ba40bf89aa47b29e68e47fb3709"
+    "sha256": "43c6a5e0d432feea85c169ab7cb44c518d722f3b2e5ee57697a0c3b5095ba7ae"
    }
   },
   "withdrawn": {
    "test20": "v17 (2026-12-07): may have run on a camera; two camera-core gaps found after it was published (bionz_x_map BX-F004, BX-F013). No library or launcher in the kit; the helper keeps its level so a dump still names its bytes."
   },
-  "kit_build": "eb7f5dfdf52400132f1dfae7bf3b5713",
+  "kit_build": "28beb75e7edeff1be1a59a990e81b16c",
   "design_build": {
-   "m3og_v17": "bd70ce2ee824a3d6cfe3f33a0912682c"
+   "m3og_v18": "80a59e562201f8536259ac2f2a67b654"
   }
  },
  "licence": "GPL-3.0-only with additional terms under section 7: see LICENSE and NOTICE"
