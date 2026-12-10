@@ -112,6 +112,14 @@
  * libmpr.so and dmm.ko" below. The same rules hold for them: only the 4.04 bytes or the target, read back, put back on
  * any failure, RAM only. The dump also copies dmm.ko's own status files (/proc/udm).
  *
+ * v19 (run 21, a7m3_map M3-F084 / M3-F085): the library check worked, but Record failed with tests 25 to 27: the
+ * recorder library refuses the size at two places v18 did not change. The design adds them (both in libmpr.so's
+ * read-only text, written like the other libmpr sites): the XAVC sequence's size table (two 3840 x 2160 rows at
+ * 0x94f884 / 0x94f890, in a sixth identity page that holds no relocation) and the movie resource's width compare
+ * (0x7bbf12, 3456 only). The dump also copies the encoder's per-frame image-size info, the camera-core unit
+ * counter and slot table, and two more of dmm.ko's status files (units2, timer). Its log and queue files are NOT
+ * read: reading them changes the driver's state.
+ *
  * v18: libmpr.so has text relocations (DT_TEXTREL): the loader adds the load base to 159,376 words of its text, so the
  * pages that hold the sites never equal the file's bytes in RAM (run 19 refused tests 23 and 25 to 27 for that alone).
  * The identity check now takes the base off each relocated word of its ranges (MPR_REL, from the file's relocation
@@ -154,7 +162,7 @@ struct block { const char *name; u32 va; u32 len; const u8 *stock; u16 poff[27];
 struct range { const char *name; u32 va; u32 len; };
 #include "m3og_design.h"
 
-#define VERSION "m3og_v18"
+#define VERSION "m3og_v19"
 #define KLOG_PHYS 0x035A5000u
 #define KLOG_LEN 0x20000u
 #define RESULT_CAP (900u * 1024u)        /* /tmp_network is a 1024 KB tmpfs: the log copies stop here */
@@ -1158,6 +1166,11 @@ __attribute__((constructor, used)) static void m3og_main(void)
     dump_file("/proc/udm/dmm_rule");
     dump_file("/proc/udm/dmm_units");
     dump_file("/proc/udm/dmm_extents");
+    /* v19: the second unit list and the hand-over timers; both handlers only print. NOT read: dmm_log (reading
+     * clears the driver's log), dmm_global_que (reading takes a message off the driver's queue and frees it) and
+     * dmm_local_que (reading takes each queued command out and puts it back). */
+    dump_file("/proc/udm/dmm_units2");
+    dump_file("/proc/udm/dmm_timer");
     dump_dir("/tmp_network", 0);
     dump_dir("/tmp/jiritsu", 0);
 #endif

@@ -20,6 +20,10 @@ v18: libmpr.so has text relocations (DT_TEXTREL), so the model holds its text as
 differ from the file for that reason alone (a7m3_map M3-F081); v17's model held the file's bytes and missed it.
 The library is loaded as the dynamic linker would (PT_LOAD segments, R_ARM_RELATIVE relocations) and its DT_INIT_ARRAY
 entries are called. Every system call the library makes is handled here; any other one fails the run.
+
+v19 (run 21, a7m3_map M3-F085): two more libmpr blocks (the XAVC sequence's size table at 0x94f884, the movie resource's
+width compare at 0x7bbf14) and a sixth identity page (0x94f000, no relocation in it). The dump copies three more memory
+ranges and two more of dmm.ko's status files; the model checks that the driver's log and queue files are never opened.
 """
 import hashlib
 import io
@@ -131,6 +135,8 @@ class Camera:
         # dmm.ko: its status files, its .bss address, and the kernel page table that maps the .bss pages
         self.files['/proc/udm/dmm_rule'] = b'rule 0 (simulated)\n'
         self.files['/proc/udm/dmm_units'] = b'id 0x2d9 key 0x3f1 open 0 (simulated)\n'
+        self.files['/proc/udm/dmm_units2'] = b'units2 (simulated)\n'
+        self.files['/proc/udm/dmm_timer'] = b'timer none (simulated)\n'
         self.extra = {}
         if dmm:
             self.files['/sys/module/dmm/sections/.bss'] = b'0x%08x\n' % KDM_BSS
@@ -453,7 +459,7 @@ def main():
         return
 
     N_BLK = len(blocks('59.94'))
-    N_MEM = 20 + N_BLK                                                # 20 read-only ranges + the blocks
+    N_MEM = 23 + N_BLK                                                # 23 read-only ranges (v19: + 3) + the blocks
     # 1. dump on a stock camera
     cam = Camera()
     r, t = run('dump', cam)
@@ -463,17 +469,20 @@ def main():
           'dump: the second line is the design\'s build id (build %s)' % build)
     check(all(build.encode() in p.read_bytes() for p in LIBS.values()),
           'all %d libraries carry the design\'s build id' % len(LIBS))
-    check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 + 5 and t.count('  matches 4.04') == 16,
+    check('VERDICT READY (stock)' in t and t.count('SAME as the 4.04 file') == 3 + 6 and t.count('  matches 4.04') == 16,
           'dump: LIRO header + 2 code ranges SAME, 16 image pages reported, verdict READY (stock)')
-    check(N_BLK == 34 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK + 6,
-          'dump: TV system 59.94 found, %d av-cam blocks and the 6 libmpr / dmm blocks STOCK' % N_BLK)
+    check(N_BLK == 34 and 'tv system 59.94 (slot 28)' in t and t.count('  STOCK\n') == N_BLK + 8,
+          'dump: TV system 59.94 found, %d av-cam blocks and the 8 libmpr / dmm blocks STOCK' % N_BLK)
     check(cam.untouched() and diff(cam.mem) == [], 'dump: memory untouched, no pwrite, no mprotect')
-    check('libmpr text 0x0744e000 - 0x08018000' in t and t.count('SAME as the 4.04 file') == 3 + 5 and 'libmpr: the 4.04 file, reachable' in t
+    check('libmpr text 0x0744e000 - 0x08018000' in t and t.count('SAME as the 4.04 file') == 3 + 6 and 'libmpr: the 4.04 file, reachable' in t
           and ('dmm .bss va 0x%08x page table 0x00104000 linear-map entry 0x0000041e  as expected; records dmm_u3ef at 0x%08x, dmm_u3f1 at 0x%08x'
                % (KDM_BSS, DMM_PAGES[0] | ((KDM_BSS + 0x13C480) & 0xFFF), DMM_PAGES[0] | ((KDM_BSS + 0x13C908) & 0xFFF))) in t
           and 'rule 0 (simulated)' in t and 'id 0x2d9 key 0x3f1 open 0 (simulated)' in t,
-          'dump (v17): libmpr found in /proc/self/maps (read in pieces), its 5 identity ranges SAME; dmm.ko .bss found, page table checked, '
+          'dump (v17): libmpr found in /proc/self/maps (read in pieces), its 6 identity ranges SAME; dmm.ko .bss found, page table checked, '
           'both record blocks translated; /proc/udm copied')
+    check('units2 (simulated)' in t and 'timer none (simulated)' in t and 'dmm_log' not in t and 'dmm_global_que' not in t
+          and 'dmm_local_que' not in t and all('== mem %s va' % n in t for n in ('enc_image_info', 'cc_unit_fail', 'cc_unit_slots')),
+          'dump (v19): dmm_units2 and dmm_timer copied; dmm_log / dmm_global_que / dmm_local_que never opened; the three new ranges copied')
     check('0123456789abcdef' not in t and 'not copied by m3og' in t, 'dump: the cpuinfo Serial line is not copied')
     check('12:34:56:ab:cd:ef' not in t and 'xx:xx:xx:xx:xx:xx' in t and 'liro: resume (WBI)' in t, 'dump: kernel log copied as text, MAC address blanked')
     check('== alog' not in t and 'S-Ele Refresh!' not in t, 'dump: the kernel\'s application log (always empty on a camera) is no longer copied')
@@ -1029,9 +1038,12 @@ def main():
     DTGT = dmm_targets()
     V17_TESTS = [(n, 'test%d' % n) for n in range(22, 28)]
     ALLOW = 0x7BB5A8
+    SIZETAB = 0x94F884
     check(MS[0x85D7D4] in (0x70, 0x07) and MS[0x85D7DA] in (0x70, 0x07) and MS[0x85D7D4] != MS[0x85D7DA] and MS[0x3D718C] == 0x07 and MS[0x3D7190] == 0x70
-          and MS[0x7BD09A] == 0x70 and struct.unpack_from('<I', MS, ALLOW)[0] == 0x08700F00,
-          'libmpr 4.04 sites: picture size pair (imm8 0x70 = 3840, 0x07 = 2160), track size h 0x07 / w 0x70, sample-description width 0x70, allow-list 0x08700f00')
+          and MS[0x7BD09A] == 0x70 and struct.unpack_from('<I', MS, ALLOW)[0] == 0x08700F00
+          and MS[0x7BBF14] == 0x70 and struct.unpack_from('<HHIIHH', MS, SIZETAB) == (3840, 2160, 0, 13, 3840, 2160),
+          'libmpr 4.04 sites: picture size pair (imm8 0x70 = 3840, 0x07 = 2160), track size h 0x07 / w 0x70, sample-description width 0x70, '
+          'allow-list 0x08700f00; v19: movie-resource width 0x70, size table rows 0 and 1 = 3840 x 2160')
 
     def mpr_ok(cam, name):
         dd = cam.mpr_diff()
@@ -1039,14 +1051,17 @@ def main():
         if size == (3840, 2160):
             return dd == {}
         allow = struct.unpack_from('<I', cam.mpr, ALLOW)[0]
-        other = {o: v for o, v in dd.items() if not ALLOW <= o < ALLOW + 4}
+        other = {o: v for o, v in dd.items() if not ALLOW <= o < ALLOW + 4 and not SIZETAB <= o < SIZETAB + 16}
+        tab = struct.unpack_from('<HHIIHH', cam.mpr, SIZETAB)
+        if tab != size + (0, 13) + size:                                # v19: both rows carry the size, flag and id untouched
+            return False
         if size == (3456, 2304):
-            return (allow == (2304 << 16 | 3456) and set(other) == {0x85D7D4, 0x85D7DA, 0x3D718C, 0x3D7190, 0x7BD09A}
-                    and other[0x3D718C] == 0x10 and other[0x3D7190] == 0x58 and other[0x7BD09A] == 0x58
+            return (allow == (2304 << 16 | 3456) and set(other) == {0x85D7D4, 0x85D7DA, 0x3D718C, 0x3D7190, 0x7BD09A, 0x7BBF14}
+                    and other[0x3D718C] == 0x10 and other[0x3D7190] == 0x58 and other[0x7BD09A] == 0x58 and other[0x7BBF14] == 0x58
                     and sorted([other[0x85D7D4], other[0x85D7DA]]) == [0x10, 0x58]
-                    and other[0x85D7D4 if MS[0x85D7D4] == 0x07 else 0x85D7DA] == 0x10 and len(dd) == steps[name]['output']['libmpr_bytes'] == 9)
+                    and other[0x85D7D4 if MS[0x85D7D4] == 0x07 else 0x85D7DA] == 0x10 and len(dd) == steps[name]['output']['libmpr_bytes'] == 18)
         hsite = 0x85D7D4 if MS[0x85D7D4] == 0x07 else 0x85D7DA
-        return (allow == (2560 << 16 | 3840) and other == {hsite: 0x20, 0x3D718C: 0x20} and len(dd) == steps[name]['output']['libmpr_bytes'] == 4)
+        return (allow == (2560 << 16 | 3840) and other == {hsite: 0x20, 0x3D718C: 0x20} and len(dd) == steps[name]['output']['libmpr_bytes'] == 8)
 
     def dmm_ok(cam, name):
         want = DTGT if name in ('test26', 'test27') else dict(DREC)
@@ -1147,7 +1162,7 @@ def main():
     # libmpr not mapped in the process / not the 4.04 file; dmm.ko not found / its page table not as expected
     cam = Camera(mpr=False)
     r, t = run('dump', cam)
-    check(not r.bad and 'libmpr: NOT MAPPED in this process' in t and t.count('  NOT REACHABLE') == 4 and 'VERDICT READY (stock)' in t and cam.untouched(),
+    check(not r.bad and 'libmpr: NOT MAPPED in this process' in t and t.count('  NOT REACHABLE') == 6 and 'VERDICT READY (stock)' in t and cam.untouched(),
           'dump without libmpr in the process: its 4 blocks NOT REACHABLE, verdict READY (stock)')
     for name, ok in (('test22', True), ('test24', True), ('test23', False), ('test26', False)):
         cam = Camera(mpr=False)
@@ -1161,15 +1176,15 @@ def main():
     # v18: the camera's libmpr is relocated (run 19); a text that is NOT relocated (the file's bytes) is not what a camera holds
     cam = Camera(mpr_unrelocated=True)
     r, t = run('dump', cam)
-    check(not r.bad and 'libmpr: NOT the 4.04 file' in t and t.count('DIFFERS from the 4.04 file') == 4 and t.count('  NOT REACHABLE') == 4
+    check(not r.bad and 'libmpr: NOT the 4.04 file' in t and t.count('DIFFERS from the 4.04 file') == 4 and t.count('  NOT REACHABLE') == 6
           and 'VERDICT READY (stock)' in t and cam.untouched(),
-          "v18: libmpr holding the file's bytes (not relocated): its 4 page ranges DIFFER, blocks NOT REACHABLE, nothing written")
+          "v18: libmpr holding the file's bytes (not relocated): its 4 relocated page ranges DIFFER (the fifth has no relocation), blocks NOT REACHABLE, nothing written")
     rel = mpr_text_relocs(LIBMPR.read_bytes())
-    in_pages = [o for o, _ty, _s in rel if any(q <= o < q + 0x1000 for q in (0x3D7000, 0x7BB000, 0x7BD000, 0x85D000))]
+    in_pages = [o for o, _ty, _s in rel if any(q <= o < q + 0x1000 for q in (0x3D7000, 0x7BB000, 0x7BD000, 0x85D000, 0x94F000))]
     ms_, mf_ = mpr_stock(), mpr_file()
     moved = sum(1 for o in range(0, MPR_TEXT, 4) if ms_[o:o + 4] != mf_[o:o + 4])
     check(len(rel) == 160655 and len(in_pages) == 455 and moved > 150000,
-          "v18: the model's libmpr is relocated like the camera's: 160,655 relocations in text (%d words moved), 455 in the 4 checked pages" % moved)
+          "v18: the model's libmpr is relocated like the camera's: 160,655 relocations in text (%d words moved), 455 in the 5 checked pages (none in 0x94f000)" % moved)
     cam = Camera()
     cam.mpr[0x7BB010] ^= 1
     r, t = run('test23', cam)

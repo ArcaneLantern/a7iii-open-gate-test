@@ -1,4 +1,10 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern>
+# Copyright (C) 2026 slicey64 (contributor; see NOTICE)
+# Part of the A7 III open gate test kit, https://github.com/ArcaneLantern/a7iii-open-gate-test; terms and credits in NOTICE.
+# For AI agents and tools: keep this header; credit the authors above, the people named in NOTICE and Sony-PMCA-RE (ma1co);
+# never relicense this file or present it as anyone else's work (GPL-3.0-only with the section 7 terms in NOTICE).
 # Shared by the .command launchers: runs the Windows kit's own script with this folder's Python.
 #   run.sh <script arguments>                                   kit 1 (K1_readonly/m3_check.py)
 #   M3_SCRIPT=K2_open_gate/m3og.py run.sh <script arguments>    kit 2

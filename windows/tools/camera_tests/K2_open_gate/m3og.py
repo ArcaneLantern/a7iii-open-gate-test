@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Arcane Lantern <https://github.com/ArcaneLantern>
-"""A7 III (ILCE-7M3, firmware 4.04) kit 2 (m3kit2_v18): open-gate tests, and a debug dump.
+"""A7 III (ILCE-7M3, firmware 4.04) kit 2 (m3kit2_v19): open-gate tests, and a debug dump.
+
+v19 (2026-12-10): the same six tests, with the recorder library's two missing size sites. In run 21 (PAL camera) v18's
+library check worked and tests 25, 26 and 27 were applied, but Record stopped on "Recovering data" each time and no file
+was written (a7m3_map M3-F084). Traced (M3-F085): libmpr.so refuses a size that is not in the XAVC sequence's size table
+(two 3840 x 2160 rows at 0x94f884 / 0x94f890) before it creates a file, and its movie resource has a second width
+compare (0x7bbf12). Tests 23 and 25 now change all three, tests 26 and 27 the two rows. The dump copies three more
+memory ranges (the encoder's per-frame image-size info, the camera-core unit counter and slot table) and two more of
+the memory manager's status files (units2, timer). Its log and queue files are not read: reading them changes the
+driver's state.
 
 v18 (2026-12-08): the same six tests as v17, with the recorder library's check fixed. In run 19 (both testers) tests
 23 and 25 to 27 refused with "libmpr: NOT the 4.04 file" although it was: libmpr.so has text relocations, so the loader
@@ -253,13 +262,13 @@ sys.path.insert(0, str(HERE.parent / "CT1_usb_first_contact"))
 import ct1_common as c                 # noqa: E402  guards, session log, pinned PMCA-RE
 import ct1_stage2_service as s2        # noqa: E402  connect(), libusb_devices()
 
-KIT = "m3kit2_v18"
-KIT_BUILD = "28beb75e7edeff1be1a59a990e81b16c"      # shown by the launchers and the banner, kept in each session's manifest
+KIT = "m3kit2_v19"
+KIT_BUILD = "d3f3f9eaa712d489a1ce89545d11d158"      # shown by the launchers and the banner, kept in each session's manifest
 KIT_CREDIT = ["A7 III open gate kit 2 %s (build %s) - Copyright (C) 2026 Arcane Lantern, https://github.com/ArcaneLantern" % (KIT, KIT_BUILD),
               "GPL-3.0-only with additional terms (see NOTICE). No warranty: patching a camera is at your own risk."]
 # Every helper library prints its design's build id as its second line. A library that prints another id, or none, is
 # not one this kit pins: its result counts as not done.
-DESIGN_BUILD = {"m3og_v18": "80a59e562201f8536259ac2f2a67b654"}
+DESIGN_BUILD = {"m3og_v19": "1694611dfeb6ada7890799a59761f22e"}
 TEST = "M3K2"
 EXPECTED_MODEL = "ILCE-7M3"
 EXPECTED_FIRMWARE = "4.04"
@@ -269,67 +278,67 @@ KNOWN = json.loads((HERE.parent / "K1_readonly" / "expected_404.json").read_text
 
 # step -> (library, SHA-256, writes?, what it does)
 STEPS = {
-    "dump": ("libJit_m3og_dump.so", "515e2fcf9e337a143bea89d3ff2fbc46b9f8d0e4ef02b36f55a9e23a65ba142f", False,
+    "dump": ("libJit_m3og_dump.so", "8354f12d001c5eca9d07c640c0b684b0723f999ab086cf584731035d24400125", False,
              "read-only dump: facts, logs, where av-cam is, what the design's bytes hold, the tables, the refresh loop's state"),
-    "test1": ("libJit_m3og_test1.so", "93af238454a2982b58e696262f7bd77e23d9719a4f96eeaca152a386d6cc8111", True,
+    "test1": ("libJit_m3og_test1.so", "a99d9dc99c50bd06379d810def8ba9a540f551cf39d2093de98a2f000cfe5f37", True,
               "TEST 1: the 4K 24p/25p full-frame sensor mode reads the whole sensor height (7 bytes)"),
-    "test2": ("libJit_m3og_test2.so", "98be0c261a12f05c7b784e3c9560089db047628f5bee6cf4d91615d3e1a9eea1", True,
+    "test2": ("libJit_m3og_test2.so", "18ed5fcb442fd06869c59fd066aa10fe4d58c4f69193a902c3bc997c7e337c5a", True,
               "TEST 2: sensor + front end + timing: the whole 3:2 height squeezed into the stock 4K file"),
-    "test3": ("libJit_m3og_test3.so", "cd417caf14e44a2adc69277203efa375d36ac1bd2f00ff2037319ac36d507f49", True,
+    "test3": ("libJit_m3og_test3.so", "2cc636854fae4f68ac3b3205b2f6c14d5ff244280c2f033a4772db8feb653819", True,
               "TEST 3: 92 more rows with the stock line period (picture 3468 rows; 59.94 system)"),
-    "test4": ("libJit_m3og_test4.so", "8d3883cf81cb1c05cdf01783252182659098abdb67f2d1853ae3255766d95cfc", True,
+    "test4": ("libJit_m3og_test4.so", "3d247e01b581c2a14c006a1c39ff413df0b04d1397280c2095bf7fa4081e052a", True,
               "TEST 4: as test 2 for a quarter of the extra height (picture 3532 rows)"),
-    "test5": ("libJit_m3og_test5.so", "78ba32c45453809391224dd19899e465cb35480a211b279ffff5398592b24d04", True,
+    "test5": ("libJit_m3og_test5.so", "c76564ead9e36190ec674fcc3d3cbcdc2cef36e129b5a437b95c2ac8406a7aa1", True,
               "TEST 5: test 3 plus the size row (inner height 3468): does the whole taller picture arrive?"),
-    "test6": ("libJit_m3og_test6.so", "344a4b75ec327f17b61781c514359b0e03ba64fc71bbe6b3882668ab762e1606", True,
+    "test6": ("libJit_m3og_test6.so", "9fcbea32e47609d0efeb9fb2ba712a53677643bc2724acae5f75c41917ef6c9e", True,
               "TEST 6: test 3 with the first sensor row moved up by all 92 rows (row 281): is the frame whole?"),
-    "test7": ("libJit_m3og_test7.so", "b467bae39f8d35d0ce15ec19654c57c2ce1c97071a97e3036f8335af4a59ff51", True,
+    "test7": ("libJit_m3og_test7.so", "31148d2701ac01eada5299336e319faee7fe1eb0f461cdb3799824229276e139", True,
               "TEST 7: test 3 with the timing pair's line count raised twice as far (1810): is the frame whole?"),
-    "test8": ("libJit_m3og_test8.so", "5ed47890a6882c03ff282e86c63d4ed56ec8d53fa6afd94e9bf1174b4faac5cb", True,
+    "test8": ("libJit_m3og_test8.so", "90afa57a299466f4aa0ae4830e5a42379e9090ca59ec700a14fa74b204825994", True,
               "TEST 8: test 3 with the sensor's row count raised twice as far (3596 rows): is the frame whole?"),
-    "test9": ("libJit_m3og_test9.so", "6317eeb4480a09f7aae06b4a64862deaa336ed12c440e85776c7ce89940e43a6", True,
+    "test9": ("libJit_m3og_test9.so", "e1e7f9cfb8b1c7fb9df16f43002fcfc766396c948f18378ff69faff2733ab1db", True,
               "TEST 9: test 3 plus the front end's own line counts (45 fields); also sets no-restart and the front-end log"),
-    "test10": ("libJit_m3og_test10.so", "4841989123a4f342b51a37fe68134bfda0bcba2393b767ccfea609392cb6cc69", True,
+    "test10": ("libJit_m3og_test10.so", "0678f096700937d2de1b555d390c8e2a31f8ac90e40fd226a6d530de01c5fe53", True,
                "TEST 10: test 9 plus the front end's geometry table (12 height words); also sets no-restart and the front-end log"),
-    "test11": ("libJit_m3og_test11.so", "4b45e69e1c46985d4e8ff4da086221bac1b35e97f308d9c950d63cbdf9b17d35", True,
+    "test11": ("libJit_m3og_test11.so", "9e705122adc5834eaafd80521106c883095675b06bcf9ee90f95f93c56551491", True,
                "TEST 11: test 9 with the line period 814 so the taller frame ends in time; also sets no-restart and the front-end log"),
-    "test12": ("libJit_m3og_test12.so", "e03a5519c3670dad34c7a40866fbd6ce6e756d33e8d21a628b2fd5575c2b5ac8", True,
+    "test12": ("libJit_m3og_test12.so", "a7b579d3d1a5e9202e37b5e623af45b44e82295d6d76c400f0e5e3c3331c2ef1", True,
                "TEST 12: test 11 plus the front end's three frame-memory ports at 3529 lines; also sets no-restart and the front-end log"),
-    "test13": ("libJit_m3og_test13.so", "148d118143e00da2e4928c8a0f48e96d41627f3233c9262bb09bca3c0294b4cd", True,
+    "test13": ("libJit_m3og_test13.so", "ee0f734c0bab8b9b419db9d86ef8b41d07211ed91a7781cfde2d54d25a3127e4", True,
                "TEST 13: test 9 plus the same three ports (stock line period); also sets no-restart and the front-end log"),
-    "test14": ("libJit_m3og_test14.so", "95e589d4ed7ca1af0d61556b75b736b3afd2e23396fdf50ebfac098fd58e84b8", True,
+    "test14": ("libJit_m3og_test14.so", "edf857bfc032e7db32ad3a84b7dfec1b5b2e0e77338b90f4ae4cbaece632ee68", True,
                "TEST 14: test 12 plus the front end's geometry table at the taller height (12 height words); also sets no-restart and the front-end log"),
-    "test15": ("libJit_m3og_test15.so", "47b65a474eb560b086975eaa7a02071329bcb0a23ab6ff4821b4da4b9b5aaa06", True,
+    "test15": ("libJit_m3og_test15.so", "b81bf3abf9c7ec19c9ba09b455a64b12e5a39558fbebb51264af90bb3f10f3ef", True,
                "TEST 15: test 12 plus ten of those height words (the two inner heights stay stock); also sets no-restart and the front-end log"),
-    "test16": ("libJit_m3og_test16.so", "cd5d621c690300a262b2e2e858e1b1d9c8100ef6c89de9025f75e9b1dbb7dd74", True,
+    "test16": ("libJit_m3og_test16.so", "329dcdb604ba5b278009b600e086dee6365c1e42ef4bfe4652ade3ff6f39ac42", True,
                "TEST 16: test 12 with the sensor window from row 329 and the sensor's block registers left stock; also sets no-restart and the front-end log"),
-    "test17": ("libJit_m3og_test17.so", "c98b14f12ae7f6fab14e347cdfe11cd285916ae1826f2dd57ddcb3234f852e01", True,
+    "test17": ("libJit_m3og_test17.so", "c7f47bf41f9276af84e741d8af3f4a70c5f0cfd945e500192d3d33a50bf3bd1b", True,
                "TEST 17: test 12 with the sensor window from row 281 and matching block registers; also sets no-restart and the front-end log"),
-    "test18": ("libJit_m3og_test18.so", "3fd9b5ea45a09990daad615e964b8ce1869e69c6cd4b04745bf01a661070b578", True,
+    "test18": ("libJit_m3og_test18.so", "b8031e147a5355a06c601bc488aed0435b98c1076d502128fd16f60861a894da", True,
                "TEST 18: test 12 plus the link stage's window for the image stage, raised by the rows added; also sets no-restart and the front-end log"),
-    "test19": ("libJit_m3og_test19.so", "60fdc25fcc5cf511e06d36df84a60f37e141f767586fa5ed37ef4c188d47429d", True,
+    "test19": ("libJit_m3og_test19.so", "c4fab7c04cb8e47a1ddb1fd7c01e5aa91ad964accf20d9a86c3a6ee0db09ec48", True,
                "TEST 19: test 14 (test 12 + the drive table's heights) plus the same window; also sets no-restart and the front-end log"),
-    "test21": ("libJit_m3og_test21.so", "385ca3fd67227aaa824595dbc58e829510e4634d5fab462078622ac86934fb1d", True,
+    "test21": ("libJit_m3og_test21.so", "9cd9aacc607df902e9b36d8970dcfae494f3c73c9a7e97f243d86f2e8e3f05f7", True,
                "TEST 21: the full height (4036 sensor rows) with every front-end table raised; also sets no-restart and the front-end log"),
-    "test22": ("libJit_m3og_test22.so", "a31037156ff58a2bc60146567ab1ed126f86a8195d26f092d98325e97463abd9", True,
+    "test22": ("libJit_m3og_test22.so", "13d5c73ed63de708bcaf3e3e7a05fad6697305533a6e61817bfc5010c3e9e97d", True,
                "TEST 22: the 1.185x crop open gate squeezed into 3840 x 2160 (test 20's sensor and front end, the camera core from the crop composite); also sets no-restart and the front-end log"),
-    "test23": ("libJit_m3og_test23.so", "95bd27b242625e2d1564866328c4a1e3203da2ff1dced46dd06b2c9aebce7646", True,
+    "test23": ("libJit_m3og_test23.so", "9ca3fd7e1c7dedabe0928651dc340dd95f9a5252f15a2a4059276055f639dff5", True,
                "TEST 23: test 22 recorded at 3456 x 2304 (exact 3:2): also the encoder's output size and the recorder library's size checks; also sets no-restart and the front-end log"),
-    "test24": ("libJit_m3og_test24.so", "abc0c509f2c535247fafa918867e13ec963d084ebdeff795dee8d83a42fc18e0", True,
+    "test24": ("libJit_m3og_test24.so", "f2fa0ca3f47dd6b69f157d9cf1bec43e9a458bbe1a659335c9b3a4b4db6fbc9d", True,
                "TEST 24: the full-frame open gate squeezed into 3840 x 2160 (the same bytes as test 21); also sets no-restart and the front-end log"),
-    "test25": ("libJit_m3og_test25.so", "010484860c3631ce0bd37d8ecfd10277e3f539139da8ff72324c1a76008cbca9", True,
+    "test25": ("libJit_m3og_test25.so", "60a8876aceec390e4bf0e277cf16bc4436e9119642a6110384e1657eabe893ba", True,
                "TEST 25: test 24 recorded at 3456 x 2304 (exact 3:2): also the encoder's output size and the recorder library's size checks; also sets no-restart and the front-end log"),
-    "test26": ("libJit_m3og_test26.so", "a417607af4fdb52e9d25a66fa687c854c13e80dda5a544d4e0701b7758a42eb9", True,
+    "test26": ("libJit_m3og_test26.so", "9d346eb3cc88b15b2a46db9050a8f4ca694715b1ae301602de28e3a9bf8ba233", True,
                "TEST 26: the 1.185x crop recorded at 3840 x 2560: test 22, the camera core's post-scaler at 2832 lines, the output size, the recorder library and the memory manager's frame table (kernel RAM); fresh power-up, stills mode first"),
-    "test27": ("libJit_m3og_test27.so", "43a2d3f196671248de3af430ea093d6f2b7fcf897f3a18a104ce0044c26bd7c8", True,
+    "test27": ("libJit_m3og_test27.so", "8b3d109b31ee70b8e151c6474c6c7c838d0e2efb0a2ad32727067e7b11e5c6d6", True,
                "TEST 27: the full frame recorded at 3840 x 2560: test 24, the camera core's post-scaler at 2832 lines, the output size, the recorder library and the memory manager's frame table (kernel RAM); fresh power-up, stills mode first"),
-    "putback": ("libJit_m3og_putback.so", "f1441c05bbb7cffbf221b6d11dab23269084129e9dee81ec9c63bd58b5ec7f48", True,
+    "putback": ("libJit_m3og_putback.so", "81b8aa495274e25cfe602543a6a49acc2900913fbe439c62cec9ad3392aeb1b6", True,
                 "PUT BACK: the 4.04 bytes again wherever a test changed them; the switches and the front-end log cleared"),
-    "norestart": ("libJit_m3og_norestart.so", "167228567b8b2b6759cb0037e6a7261e87af6809d9f518c506d3392dfdc5b39b", True,
+    "norestart": ("libJit_m3og_norestart.so", "51a9bf1b26ce18525650ef49784dbdd6e82a7f7e638b0f9567b95865f9ed80b2", True,
                   "NO RESTART: the camera's refresh loop keeps retrying but never forces a restart (1 bit)"),
-    "nocheck": ("libJit_m3og_nocheck.so", "7916d61912cc64d02a44e9151c7ab19ca044a7ea271f5b274df425eab0431959", True,
+    "nocheck": ("libJit_m3og_nocheck.so", "5f3283c9b11e2208b4a5d8dbb7721123877112c1601a67062a017a2a32a8b442", True,
                 "NO CHECK: the camera's refresh loop is switched off (1 bit)"),
-    "dfelog": ("libJit_m3og_dfelog.so", "4adb23cc172cee3b63b6d0238d2a8855e1131c34e85096e2648072b24ec7d86d", True,
+    "dfelog": ("libJit_m3og_dfelog.so", "905f04822d69709b5866596650b852afcaef89233ca6c75cf391d1523f28fdd0", True,
                "FRONT-END LOG: the firmware's own status print for its front end is switched on (4 bits of one byte)"),
 }
 PINNED = {sha for _n, sha, _w, _t in STEPS.values()}
@@ -603,7 +612,7 @@ def parse_result(data, step):
              "outcome_line": pick("DONE: ") or pick("NOTHING TO DO") or pick("NOT DONE: ") or pick("!! UNDO INCOMPLETE"),
              "blocks": blocks, "problems": [ln for ln in lines if ln.startswith("!!")],
              "libmpr": pick("libmpr: ") or pick("libmpr text "), "dmm": pick("dmm .bss va ") or pick("dmm: ")}
-    want = DESIGN_BUILD["m3og_v18"]
+    want = DESIGN_BUILD["m3og_v19"]
     got = lines[1][6:] if len(lines) > 1 and lines[1].startswith("build ") else None
     facts["build"] = got
     if got != want:
@@ -737,7 +746,7 @@ def canned_result(step, state):
     guard = int(gtxt or "0", 16)
     gline = lambda g: ("GUARD flag byte 0x%02x  refresh loop %s\nDFELOG flag byte 0x%02x  front-end status print %s"   # noqa: E731
                        % (g & 0xFF, "OFF" if g & 2 else "on, NO FORCED RESTART" if g & 0x40 else "STOCK", 0x0F if g & 0x100 else 0, "ON" if g & 0x100 else "off"))
-    lines = ["m3og m3og_v18 level %s for ILCE-7M3 4.04" % step, "build " + DESIGN_BUILD["m3og_v18"], "euid 0x00000000 pid 0x00000001",
+    lines = ["m3og m3og_v19 level %s for ILCE-7M3 4.04" % step, "build " + DESIGN_BUILD["m3og_v19"], "euid 0x00000000 pid 0x00000001",
              "== file /proc/cmdline", "(simulated camera)", "== end 0x00000012 bytes", "== identity"]
     lines += ["lirohdr  SAME as the 4.04 file"] + ["range r%d  SAME as the 4.04 file" % k for k in range(2)]
     lines += ["page va 0x635c6000 sha256 00  differs from 4.04 (live data, not required)"]
@@ -1130,7 +1139,7 @@ def selftest():
                     ("test12", "READY (test 21 applied)", "NOT DONE", "on, NO FORCED RESTART"), ("putback", "READY (stock)", "DONE", "STOCK"),
                     ("dump", "READY (stock)", None, "STOCK")], str(trail))
     check("v17: test 20 is withdrawn (no step, no library in the kit)", "test20" not in STEPS and not (HERE / "helper" / "libJit_m3og_test20.so").exists())
-    want = DESIGN_BUILD["m3og_v18"]
+    want = DESIGN_BUILD["m3og_v19"]
     good = canned_result("test22", "stock")[0]
     fg = parse_result(good, "test22")
     fo = parse_result(good.replace(("build " + want).encode(), b"build " + b"0" * 32), "test22")
@@ -1166,7 +1175,7 @@ def selftest():
     s, _m, sim = simulate("dump", make_sim(files=files, emulate=emulator()))
     f = s.results.get("k2", {}).get("result", {})
     check("dump: TV system reported, kernel log saved, build id as pinned",
-          f.get("tv_system") == "59.94 (slot 28)" and f.get("klog_bytes", 0) > 0 and f.get("build") == DESIGN_BUILD["m3og_v18"],
+          f.get("tv_system") == "59.94 (slot 28)" and f.get("klog_bytes", 0) > 0 and f.get("build") == DESIGN_BUILD["m3og_v19"],
           str({k: f.get(k) for k in ("tv_system", "klog_bytes", "build")}))
     check("dump: both areas of the camera's own log saved, the front end's lines picked out",
           f.get("camlog_first_bytes", 0) > 0 and f.get("camlog_last_bytes", 0) > 0 and any("DrvSgc0Start" in ln for ln in f.get("log_lines", []))

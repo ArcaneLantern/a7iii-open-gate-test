@@ -1,6 +1,34 @@
 # A7 III open-gate test kits (firmware 4.04)
 
-## Kit 2 v18 (2026-12-08): the recorder library check fixed
+## Kit 2 v19 (2026-12-10): the recorder's two missing size checks
+
+**What the v18 run showed (one tester, 25p PAL camera):**
+
+- **The library check works.** Every step printed `libmpr: the 4.04 file, reachable`, and tests 25, 26 and 27 were applied.
+- **The "no restart" bit:** the first dump found it left over and printed the `NOTE:`; `put back` cleared it; after each ten-second battery pull it read 0x00.
+- **Test 25 (full frame, 3456 x 2304):** the same partly refreshed picture as test 24, moving. Record showed "Recovering data" at once and stayed there. No file was written, and the camera was not on USB in that state.
+- **Tests 26 and 27 (3840 x 2560):** the screen showed a 3:2 picture on the whole LCD, then stood still. Record: the same.
+- No dump exists from a hung camera: USB is gone then, and the battery pull that ends it clears the memory.
+
+**What a trace of the firmware found afterwards:**
+
+- **The recorder library refuses the size at two places the kit did not change.**
+  - The XAVC sequence has its own size table (18 rows of width, height, flag, id). It is looked up before a file is created, and a size that is not in it refuses the record start. Its two 3840 x 2160 rows are at `0x94f884` and `0x94f890` of `libmpr.so`.
+  - The movie resource has a second width compare (`cmp.w r2,#0xf00` at `0x7bbf12`). It would refuse 3456 next.
+- **The encoder side follows the earlier changes.** Its width, height and line pitch come per frame from the recorded frame's own description, and the codec's range check (up to 4096 x 4096) passes both sizes.
+- **Not explained:** why the screen then stays on "Recovering data", and why tests 26 and 27 stand still.
+
+**v19:**
+
+- Tests 23 and 25 also change the two table rows and the width compare; tests 26 and 27 the two table rows. Nothing else in the tests changed.
+- The helper checks one more page of `libmpr.so` (six identity ranges).
+- The dump copies three more memory ranges (the encoder's per-frame size description, the counter and slot table of the picture processor's output buffers) and two more of the memory manager's status files. It does not read the memory manager's log or queue files: reading those changes the driver's state.
+- The tester steps ask for a dump **before** Record, for no Record press when the picture stands still, and for the power switch before the battery when Record hangs.
+- While test 23 or 25 is applied the camera refuses a normal 3840 x 2160 recording; `put back` or the battery pull restores it.
+
+Nothing in v19 has been run on a camera. **Tester steps: [K2_TEST.md](K2_TEST.md).**
+
+### Kit 2 v18 (2026-12-08): the recorder library check fixed
 
 **What the v17 runs showed (two testers, one 24p NTSC camera and one 25p PAL camera):**
 
@@ -26,7 +54,7 @@
 
 Tests 23 and 26 contain test 22, and tests 25 and 27 contain test 24. So their picture will look like those tests did. They tell us whether the camera **records** a 3456 x 2304 or 3840 x 2560 file. On a 24p (NTSC) camera, skip 25 and 27.
 
-Nothing in v18 has been run on a camera. **Tester steps: [K2_TEST.md](K2_TEST.md).**
+v18 ran on one camera (see v19 above). K2_TEST.md now describes v19.
 
 ### Kit 2 v17 (2026-12-07): six open-gate tests (test 20 withdrawn)
 
@@ -477,7 +505,9 @@ If you use this work, or anything taken from it (code, designs, patch sites and 
 
 - keep the copyright line and the link above, and the LICENSE and NOTICE files;
 - credit **Arcane Lantern** with a link to https://github.com/ArcaneLantern, in your source, your README and where your program shows its legal notices;
-- mark your changes, and don't present this work, or a work based on it, as your own original work or claim copyright in it.
+- mark your changes, and don't present this work, or a work based on it, as your own original work or claim copyright in it;
+- keep the licence: a work based on this one stays GPL-3.0-only with the NOTICE terms, so it can't be relicensed (MIT, Apache or closed source);
+- don't use the name Arcane Lantern, or our contributors' names, to promote your work or in its name: "based on Arcane Lantern's work" with the link is the credit to give.
 
 Contributors keep the copyright in their own contributions (see NOTICE): thank you to slicey64 (brennan) for the first macOS layer, and to Maximapple for keeping the device serial number out of the session log. Not affiliated with Sony. This kit comes with ABSOLUTELY NO WARRANTY; patching a camera is at your own risk.
 

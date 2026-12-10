@@ -3,12 +3,12 @@ rem SPDX-License-Identifier: GPL-3.0-only. Copyright (C) 2026 Arcane Lantern <ht
 rem A7 III (firmware 4.04) kit 2, step putback: PUT BACK: the 4.04 bytes again wherever test 1 or test 2 changed them.
 rem A battery pull (ten seconds) does the same.
 rem Camera: USB Connection = Mass Storage, dial on a stills mode (P/A/S/M), connected. See K2_TEST.md.
-title A7 III open gate kit 2 m3kit2_v18 - putback
+title A7 III open gate kit 2 m3kit2_v19 - putback
 cd /d "%~dp0"
 echo ============================================================
-echo A7 III open gate kit 2 (m3kit2_v18), step putback
+echo A7 III open gate kit 2 (m3kit2_v19), step putback
 echo ============================================================
-echo A7 III open gate test kit m3kit2_v18 (build 28beb75e7edeff1be1a59a990e81b16c) - Copyright (C) 2026 Arcane Lantern, https://github.com/ArcaneLantern
+echo A7 III open gate test kit m3kit2_v19 (build d3f3f9eaa712d489a1ce89545d11d158) - Copyright (C) 2026 Arcane Lantern, https://github.com/ArcaneLantern
 echo GPL-3.0-only with additional terms (see NOTICE). No warranty: patching a camera is at your own risk.
 if not exist ".venv\Scripts\python.exe" (
   echo Python environment missing: run setup.cmd first.
